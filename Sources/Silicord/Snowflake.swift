@@ -1,0 +1,100 @@
+import Foundation
+
+/// An unsigned 64-bit Discord identifier scoped to a resource kind.
+///
+/// Use a resource alias such as ``UserID`` or ``GuildID`` to prevent mixing IDs.
+/// The kind is a compile-time distinction; the raw value does not identify its kind
+/// or prove that a resource exists.
+///
+/// `Codable` uses a single decimal string, not a number or keyed object, matching
+/// the representation of Discord-generated IDs in JSON.
+public struct Snowflake<Kind>: RawRepresentable, LosslessStringConvertible, Codable, Hashable, Sendable {
+    /// The full unsigned value, including the timestamp and lower identifier bits.
+    public let rawValue: UInt64
+
+    /// Creates an identifier from any unsigned 64-bit value.
+    public init(rawValue: UInt64) {
+        self.rawValue = rawValue
+    }
+
+    /// Parses a nonempty string of ASCII decimal digits as an unsigned 64-bit value.
+    ///
+    /// Leading zeros are accepted. Signs, whitespace, other characters, and values
+    /// above `UInt64.max` return `nil`.
+    public init?(_ description: String) {
+        guard let rawValue = UInt64(description),
+              description.utf8.allSatisfy({ (0x30...0x39).contains($0) }) else {
+            return nil
+        }
+        self.init(rawValue: rawValue)
+    }
+
+    /// The decimal representation without leading zeros, except for `"0"` itself.
+    public var description: String {
+        String(rawValue)
+    }
+
+    /// The creation timestamp encoded in the ID, in exact milliseconds since the Unix epoch.
+    ///
+    /// Discord stores milliseconds since 2015-01-01T00:00:00Z in the upper 42 bits.
+    /// See the [Discord Snowflake reference](https://docs.discord.com/developers/reference#snowflakes).
+    public var creationTimestampMilliseconds: UInt64 {
+        // The 42-bit offset plus the Discord epoch fits in UInt64 for every raw value.
+        (rawValue >> 22) + 1_420_070_400_000
+    }
+
+    /// The encoded creation time as a Foundation date.
+    ///
+    /// Use ``creationTimestampMilliseconds`` for exact integer arithmetic.
+    public var creationDate: Date {
+        Date(timeIntervalSince1970: Double(creationTimestampMilliseconds) / 1_000)
+    }
+
+    /// Decodes a decimal string. Numeric values and invalid strings are rejected.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let string = try container.decode(String.self)
+        guard let snowflake = Self(string) else {
+            throw DecodingError.dataCorruptedError(
+                in: container,
+                debugDescription: "Expected an unsigned 64-bit decimal snowflake string."
+            )
+        }
+        self = snowflake
+    }
+
+    /// Encodes the identifier as a single canonical decimal string.
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(description)
+    }
+}
+
+/// Type markers that distinguish Discord resource identifiers at compile time.
+public enum SnowflakeKind {
+    /// The kind of a user identifier.
+    public enum User {}
+    /// The kind of a guild identifier.
+    public enum Guild {}
+    /// The kind of a channel identifier.
+    public enum Channel {}
+    /// The kind of a message identifier.
+    public enum Message {}
+    /// The kind of an application identifier.
+    public enum Application {}
+    /// The kind of a role identifier.
+    public enum Role {}
+}
+
+/// A Discord user identifier.
+public typealias UserID = Snowflake<SnowflakeKind.User>
+/// A Discord guild identifier.
+public typealias GuildID = Snowflake<SnowflakeKind.Guild>
+/// A Discord channel identifier.
+public typealias ChannelID = Snowflake<SnowflakeKind.Channel>
+/// A Discord message identifier.
+public typealias MessageID = Snowflake<SnowflakeKind.Message>
+/// A Discord application identifier.
+public typealias ApplicationID = Snowflake<SnowflakeKind.Application>
+/// A Discord role identifier.
+public typealias RoleID = Snowflake<SnowflakeKind.Role>

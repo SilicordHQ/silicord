@@ -1,6 +1,6 @@
 # Silicord
 
-Silicord is a Swift-native Discord bot framework in development for Apple Silicon Macs. Its goal is to cover the officially documented Discord bot APIs, including voice and audio. The current package establishes the foundation and does not implement any Discord APIs yet.
+Silicord is a Swift-native Discord bot framework in development for Apple Silicon Macs. Its goal is to cover the officially documented Discord bot APIs, including voice and audio. The current package provides typed Discord Snowflake identifiers with JSON string serialization and creation timestamps. It does not connect to Discord yet.
 
 ## Requirements
 
