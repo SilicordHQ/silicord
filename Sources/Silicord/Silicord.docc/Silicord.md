@@ -110,7 +110,7 @@ Discord refreshes global commands as they propagate.
 A ``DiscordApplicationCommandDefinition`` describes a slash, user, or message
 command. A slash command has either a list of arguments or a list of subcommands
 and groups. Only string, integer, and number arguments can have choices or
-autocomplete. This API configures autocomplete but does not receive interactions.
+autocomplete.
 Use ``DiscordApplicationCommandPatch`` to edit an existing command by ID. Omitted
 fields stay unchanged, null clears nullable fields, and supplied arrays and
 dictionaries replace the existing values. Only global writes send installation
@@ -137,6 +137,41 @@ of numeric choices to the character budget, eligibility under app installation
 settings, remaining creation quota, and validity against fields left unchanged by a
 patch. Attachment filters check filenames, not file contents.
 See [Discord's command reference](https://docs.discord.com/developers/interactions/application-commands).
+
+### Observing interactions
+
+Switch on `.interactionCreate(let observation)` in
+``DiscordGatewayEvent/payload`` to observe slash commands, user and message
+context menus, and autocomplete. Use the interaction metadata for the
+invocation guild, channel, and caller. Use the invoked command's registration
+scope to distinguish globally and guild-registered commands. A global command
+can be invoked in a guild. The caller may differ from the authorizing user
+installation owner. A guild-install owner of `.botDM` is not a guild ID.
+
+A ``DiscordInteractionOption`` retains its original type code. Known options
+decode as nested branches, exact integers, doubles, booleans, strings, or
+typed references. Unknown types are marked unsupported without interpreting
+their values. Autocomplete reports the focused option and only the arguments
+Discord supplied. Look up references in ``DiscordInteractionResolvedData``;
+an omitted map or absent entry means Discord did not resolve that reference.
+Partial resolved resources are not complete REST snapshots and decoding does
+not request missing data over HTTP.
+
+Replace any decoding of `INTERACTION_CREATE` as `.unknown` with the typed
+observation, and add `.interactionCreate` or a `default` to exhaustive payload
+switches. `.unsupported` and `.malformed` observations carry only safely decoded
+identifiers and type codes. No interaction goes through the raw fallback.
+Public observations have no response credentials or response methods.
+
+When configured internally, the Gateway samples a monotonic receipt time
+before decoding and tries to admit supported interactions before publishing
+their public observations. The handoff defaults to 32 pending receipts and
+rejects new arrivals when full without waiting or replacing earlier admissions. Public buffering, ordering,
+and Resume are independent of admission. Neither stream guarantees delivery
+under overload. No consumer is configured by the public API, so the Gateway
+discards private credentials without queueing them.
+
+See [Discord's interaction reference](https://docs.discord.com/developers/interactions/receiving-and-responding).
 
 ## Topics
 
@@ -198,3 +233,18 @@ See [Discord's command reference](https://docs.discord.com/developers/interactio
 - ``DiscordApplicationCommand``
 - ``DiscordApplicationCommandPermissions``
 - ``DiscordApplicationCommandValidationError``
+
+### Interaction observations
+
+- ``InteractionID``
+- ``DiscordInteractionObservation``
+- ``DiscordInteractionMetadata``
+- ``DiscordInteractionInstallationOwners``
+- ``DiscordInteractionSummary``
+- ``DiscordInvokedCommand``
+- ``DiscordSlashCommandInvocation``
+- ``DiscordUserCommandInvocation``
+- ``DiscordMessageCommandInvocation``
+- ``DiscordAutocompleteInvocation``
+- ``DiscordInteractionOption``
+- ``DiscordInteractionResolvedData``

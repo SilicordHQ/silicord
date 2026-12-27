@@ -1,9 +1,19 @@
 import Foundation
 import Synchronization
 
-enum GatewayFrame: Sendable {
+enum GatewayFrame: Sendable, CustomDebugStringConvertible, CustomReflectable {
     case text(String)
     case binary
+
+    // Incoming text can carry interaction response credentials before decoding.
+    var debugDescription: String {
+        switch self {
+        case .text: "GatewayFrame.text"
+        case .binary: "GatewayFrame.binary"
+        }
+    }
+
+    var customMirror: Mirror { Mirror(self, children: [:], displayStyle: .enum) }
 }
 
 enum GatewaySocketClose: Sendable {

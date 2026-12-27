@@ -114,7 +114,7 @@ reach users. `bulkOverwrite(in:with:)` replaces the entire selected scope,
 including other command types; passing an empty array deletes every
 command in that scope. Guild permission overrides can be read, not
 written, with bot authentication. Starting the Gateway does not deploy
-commands, and this API does not dispatch or respond to interactions.
+commands, and command management does not respond to interactions.
 
 ## Gateway
 
@@ -150,11 +150,34 @@ In v0.2.0, these events produce new `DiscordGatewayEvent.Payload` cases instead
 of `.unknown`. Update exhaustive switches on that public enum or add a
 `default` branch if unhandled dispatches can be ignored.
 
-Unsupported dispatch names are preserved. Their bodies can be decoded into
-caller-defined types if the original JSON envelope is at most 64 KiB; a larger
-unknown event still has its name and sequence. A valid dispatch whose known
-body cannot be decoded is delivered as `.malformed` and advances the resume
-cursor. Treat it as missing event data.
+### Interaction observations
+
+`INTERACTION_CREATE` delivers `.interactionCreate` with a token-free
+`DiscordInteractionObservation`. It distinguishes slash commands, user and
+message context menus, and autocomplete. The invocation guild is separate from
+the command's registration scope. The caller is also separate from the user or
+guild whose installation authorized the interaction.
+
+Options preserve nested branches, typed values, and the focused autocomplete
+argument without filling in missing arguments. User, channel, role, mentionable,
+and attachment IDs can be present without resolved objects. Resolved data uses
+typed IDs and partial resources; it never triggers REST lookups.
+
+If you previously decoded `INTERACTION_CREATE` from `.unknown`, switch to
+`.interactionCreate(let observation)`. Update exhaustive switches on
+`DiscordGatewayEvent.Payload`, or add a `default` for dispatches you can ignore.
+Unsupported interaction variants and malformed interaction bodies expose only
+decodable identifiers and numeric codes, never raw JSON or response tokens.
+Observations are not response capabilities: Silicord does not yet acknowledge,
+route, or respond to commands or autocomplete requests.
+
+### Dispatch buffering and recovery
+
+Other unsupported dispatch names are preserved. Their bodies can be decoded
+into caller-defined types if the original JSON envelope is at most 64 KiB;
+a larger unknown event still has its name and sequence. A valid dispatch whose
+known body cannot be decoded still advances the resume cursor. Treat it as
+missing event data.
 
 The stream is for one consumer and delivers dispatches in receive order. It
 keeps the newest 256 and drops the oldest without blocking the socket.

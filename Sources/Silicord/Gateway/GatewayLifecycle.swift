@@ -6,21 +6,25 @@ struct GatewayLifecycle: Sendable {
     let admission: GatewayAdmission
     private let discover: @Sendable () async throws -> GatewayBotResponse
     private let environment: GatewayEnvironment
+    private let interactionIngress: GatewayInteractionIngress?
 
     init(
         botToken: String, intents: UInt64, admission: GatewayAdmission,
-        discover: @escaping @Sendable () async throws -> GatewayBotResponse, environment: GatewayEnvironment
+        discover: @escaping @Sendable () async throws -> GatewayBotResponse, environment: GatewayEnvironment,
+        interactionIngress: GatewayInteractionIngress?
     ) {
         self.botToken = botToken
         self.intents = intents
         self.admission = admission
         self.discover = discover
         self.environment = environment
+        self.interactionIngress = interactionIngress
     }
 
     func run(
         events: AsyncThrowingStream<DiscordGatewayEvent, any Error>.Continuation, probe: AsyncStream<Void>.Continuation?
     ) async -> DiscordGatewayError? {
+        defer { interactionIngress?.finish() }
         var delivery = GatewayDelivery(events: events)
         var discovery: Discovery?
         var session: GatewaySession?
@@ -58,7 +62,7 @@ struct GatewayLifecycle: Sendable {
                 try Task.checkCancellation()
                 var attempt = GatewayAttempt(
                     socket: environment.open(url), environment: environment, session: session,
-                    delivery: delivery, probe: probe,
+                    delivery: delivery, probe: probe, interactionIngress: interactionIngress,
                     authenticate: { session in
                         if let session {
                             return try GatewayCommand(op: 6, d: GatewayResume(

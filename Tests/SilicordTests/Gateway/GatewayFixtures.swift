@@ -223,7 +223,7 @@ struct GatewayFixture {
 
     init(
         remaining: Int = 10, endpoint: String = "wss://gateway.discord.gg/", status: Int = 200,
-        intents: DiscordGatewayIntents = [.guilds, .guildMessages]
+        intents: DiscordGatewayIntents = [.guilds, .guildMessages], interactionIngress: GatewayInteractionIngress? = nil
     ) throws {
         sockets = GatewaySocketFactory(expectedIntents: intents.rawValue)
         let discovery = GatewayDiscoveryFixture(remaining: remaining, endpoint: endpoint, status: status)
@@ -232,7 +232,9 @@ struct GatewayFixture {
             try discovery.send($0)
         }
         environment = GatewayEnvironment(now: time.clock.now, sleep: time.clock.sleep, random: { 0.25 }, open: sockets.open)
-        connection = client.makeGatewayConnection(intents: intents, environment: environment)
+        connection = client.makeGatewayConnection(
+            intents: intents, environment: environment, interactionIngress: interactionIngress
+        )
     }
 
     func waitForTimer(_ delay: Duration) async throws {

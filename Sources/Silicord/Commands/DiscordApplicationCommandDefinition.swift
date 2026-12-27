@@ -105,6 +105,11 @@ public struct DiscordSubcommand: Sendable {
     }
 }
 
+enum CommandOptionRange {
+    static let integer: ClosedRange<Int64> = -9_007_199_254_740_991...9_007_199_254_740_991
+    static let number = -9_007_199_254_740_992.0...9_007_199_254_740_992.0
+}
+
 /// A typed static choice for a string, integer, or number option.
 public struct DiscordCommandChoice<Value: Sendable>: Sendable {
     /// The choice label shown to the user, with optional translations.

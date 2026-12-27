@@ -60,9 +60,10 @@ struct GatewayDispatch: Sendable {
     let sequence: Int64
     let ready: GatewaySession?
     var payload: DiscordGatewayEvent.Payload
+    let interactionReceipt: GatewayInteractionReceipt?
 }
 
-enum GatewayPayload: Decodable, Sendable {
+enum GatewayPayload: DecodableWithConfiguration, Sendable {
     case hello(Duration)
     case heartbeatRequest
     case heartbeatACK
@@ -87,17 +88,19 @@ enum GatewayPayload: Decodable, Sendable {
         }
     }
 
-    init(from decoder: any Decoder) throws {
+    init(from decoder: any Decoder, configuration receivedAt: ContinuousClock.Instant?) throws {
         let fields = try decoder.container(keyedBy: Field.self)
         switch try fields.decode(Int.self, forKey: .op) {
         case 0:
             let name = try fields.decode(String.self, forKey: .t)
             let sequence = try fields.decode(Int64.self, forKey: .s)
-            guard !name.isEmpty, name.utf8.count <= 256, sequence >= 0, fields.contains(.d) else {
+            guard !name.isEmpty, name.utf8.count <= 256, sequence >= 0,
+                  fields.contains(.d) || name == "INTERACTION_CREATE" else {
                 throw GatewayPayloadError.malformed
             }
             var ready: GatewaySession?
-            var payload: DiscordGatewayEvent.Payload
+            var interactionReceipt: GatewayInteractionReceipt?
+            let payload: DiscordGatewayEvent.Payload
             switch name {
             case "READY":
                 let credentials = try fields.decode(ReadySession.self, forKey: .d)
@@ -132,10 +135,18 @@ enum GatewayPayload: Decodable, Sendable {
                 payload = fields.decodeBody(DiscordGatewayEvent.Payload.channelPinsUpdate)
             case "GUILD_EMOJIS_UPDATE":
                 payload = fields.decodeBody(DiscordGatewayEvent.Payload.guildEmojisUpdate)
+            case "INTERACTION_CREATE":
+                let interaction = GatewayInteractionEnvelope(
+                    from: try? fields.superDecoder(forKey: .d), sequence: sequence, receivedAt: receivedAt
+                )
+                payload = .interactionCreate(interaction.observation)
+                interactionReceipt = interaction.receipt
             default:
                 payload = .unknown(nil)
             }
-            self = .dispatch(GatewayDispatch(name: name, sequence: sequence, ready: ready, payload: payload))
+            self = .dispatch(GatewayDispatch(
+                name: name, sequence: sequence, ready: ready, payload: payload, interactionReceipt: interactionReceipt
+            ))
         case 1: self = .heartbeatRequest
         case 7: self = .reconnect
         case 9: self = .invalidSession(resumable: try fields.decode(Bool.self, forKey: .d))
@@ -148,11 +159,13 @@ enum GatewayPayload: Decodable, Sendable {
         }
     }
 
-    static func decode(_ text: String) throws -> Self {
+    static func decode(_ text: String, interactionReceivedAt: ContinuousClock.Instant? = nil) throws(GatewayPayloadError) -> Self {
         let bytes = Data(text.utf8)
-        let payload = try JSONDecoder().decode(Self.self, from: bytes)
-        // Only unsupported dispatches may retain the original bytes. In particular,
-        // malformed known bodies must never fall back to exposing READY credentials.
+        guard let payload = try? JSONDecoder().decode(Self.self, from: bytes, configuration: interactionReceivedAt) else {
+            throw .malformed
+        }
+        // Only unsupported dispatch names may retain their original bytes. READY and
+        // INTERACTION_CREATE must not enter the raw fallback, even with malformed bodies.
         if case .dispatch(var dispatch) = payload, case .unknown = dispatch.payload, bytes.count <= 64 * 1024 {
             dispatch.payload = .unknown(DiscordGatewayUnknownPayload(envelope: bytes))
             return .dispatch(dispatch)
@@ -205,7 +218,7 @@ private struct GatewayMessageBody: Decodable {
     }
 }
 
-private enum GatewayPayloadError: Error { case malformed }
+enum GatewayPayloadError: Error { case malformed }
 
 struct GatewayCommand<Body: Encodable>: Encodable {
     let op: Int

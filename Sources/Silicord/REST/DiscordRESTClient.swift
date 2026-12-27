@@ -44,7 +44,9 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
         makeGatewayConnection(intents: DiscordGatewayIntents(rawValue: intents))
     }
 
-    func makeGatewayConnection(intents: DiscordGatewayIntents, environment: GatewayEnvironment) -> DiscordGatewayConnection {
+    func makeGatewayConnection(
+        intents: DiscordGatewayIntents, environment: GatewayEnvironment, interactionIngress: GatewayInteractionIngress? = nil
+    ) -> DiscordGatewayConnection {
         DiscordGatewayConnection(lifecycle: GatewayLifecycle(
             botToken: botToken, intents: intents.rawValue, admission: gatewayAdmission,
             discover: {
@@ -52,7 +54,7 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
                     GatewayBotResponse.self, method: .get, from: DiscordRoute([.literal("gateway"), .literal("bot")])
                 )
             },
-            environment: environment
+            environment: environment, interactionIngress: interactionIngress
         ))
     }
 

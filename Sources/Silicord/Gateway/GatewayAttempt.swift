@@ -66,6 +66,7 @@ struct GatewayAttempt {
     private(set) var session: GatewaySession?
     private(set) var delivery: GatewayDelivery
     let probe: AsyncStream<Void>.Continuation?
+    let interactionIngress: GatewayInteractionIngress?
     let authenticate: (GatewaySession?) throws -> String
     let recordIdentify: @Sendable () -> Void
 
@@ -81,7 +82,7 @@ struct GatewayAttempt {
 
     init(
         socket: any GatewaySocket, environment: GatewayEnvironment, session: GatewaySession?,
-        delivery: GatewayDelivery, probe: AsyncStream<Void>.Continuation?,
+        delivery: GatewayDelivery, probe: AsyncStream<Void>.Continuation?, interactionIngress: GatewayInteractionIngress?,
         authenticate: @escaping (GatewaySession?) throws -> String, recordIdentify: @escaping @Sendable () -> Void
     ) {
         self.socket = socket
@@ -89,6 +90,7 @@ struct GatewayAttempt {
         self.session = session
         self.delivery = delivery
         self.probe = probe
+        self.interactionIngress = interactionIngress
         self.authenticate = authenticate
         self.recordIdentify = recordIdentify
     }
@@ -191,6 +193,9 @@ struct GatewayAttempt {
                 session?.sequence = dispatch.sequence
             }
             // A bad application body must not repeatedly poison Resume's replay cursor.
+            if let receipt = dispatch.interactionReceipt {
+                interactionIngress?.offer(receipt)
+            }
             delivery.publish(dispatch)
         case .reconnect: return .reconnectRequested
         case .invalidSession(let resumable): return .invalidSession(resumable: resumable)
@@ -250,13 +255,15 @@ struct GatewayAttempt {
     }
 
     private func read(in group: inout TaskGroup<Input>) {
+        let receiptClock = interactionIngress == nil ? nil : environment.now
         group.addTask { [socket] in
             let frame: GatewayFrame
             do throws(GatewaySocketFailure) { frame = try await socket.receive() }
             catch { return .disconnected(error.code) }
 
+            let receivedAt = receiptClock?()
             guard case .text(let text) = frame, text.utf8.count <= gatewayMaximumFrameBytes,
-                  let payload = try? GatewayPayload.decode(text) else {
+                  let payload = try? GatewayPayload.decode(text, interactionReceivedAt: receivedAt) else {
                 return .malformed
             }
             return .payload(payload)

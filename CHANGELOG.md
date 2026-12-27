@@ -4,6 +4,9 @@
 
 - Define slash, user, and message commands with typed options, subcommands, choices, autocomplete configuration, localization, and attachment filters.
 - List, fetch, upsert, edit, delete, and explicitly overwrite global and guild application commands. Read guild command permissions using bot authentication.
+- Decode slash commands, user and message context menus, and autocomplete with typed options, invocation context, and partial resolved resources.
+- `INTERACTION_CREATE` now produces token-free `.interactionCreate` observations, including unsupported and malformed variants, instead of raw `.unknown` events. Update exhaustive payload switches or add a default branch.
+- Add a bounded private interaction handoff before public event buffering. It rejects arrivals when full without delaying the Gateway. No response or routing API is included.
 
 ## v0.2.0
 

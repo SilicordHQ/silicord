@@ -92,6 +92,12 @@ public enum SnowflakeKind {
     public enum ApplicationCommandVersion {}
     /// The kind of a role identifier.
     public enum Role {}
+    /// The kind of an interaction identifier.
+    public enum Interaction {}
+    /// The kind of a user-or-role option identifier.
+    public enum Mentionable {}
+    /// The kind of an authorizing owner for an unrecognized installation type.
+    public enum InstallationOwner {}
     /// The kind of a webhook identifier.
     public enum Webhook {}
 }
@@ -119,3 +125,10 @@ public typealias RoleID = Snowflake<SnowflakeKind.Role>
 
 /// A Discord webhook identifier.
 public typealias WebhookID = Snowflake<SnowflakeKind.Webhook>
+
+/// A Discord interaction identifier.
+public typealias InteractionID = Snowflake<SnowflakeKind.Interaction>
+/// A Discord user or role identifier whose kind is not known without resolution.
+public typealias MentionableID = Snowflake<SnowflakeKind.Mentionable>
+/// A Discord installation owner identifier whose kind is not recognized.
+public typealias InstallationOwnerID = Snowflake<SnowflakeKind.InstallationOwner>

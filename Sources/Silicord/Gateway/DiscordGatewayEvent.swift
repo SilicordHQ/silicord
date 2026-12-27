@@ -32,6 +32,8 @@ public struct DiscordGatewayEvent: Equatable, Sendable, CustomStringConvertible,
         case channelPinsUpdate(DiscordGatewayChannelPinsUpdate)
         /// A guild's emoji list changed.
         case guildEmojisUpdate(DiscordGatewayGuildEmojisUpdate)
+        /// A token-free observation of an interaction, including unsupported or malformed variants.
+        case interactionCreate(DiscordInteractionObservation)
         /// An unsupported event. Nil means its JSON exceeded the 64 KiB retention limit.
         case unknown(DiscordGatewayUnknownPayload?)
         /// The dispatch was received in sequence, but its supported body did not decode.

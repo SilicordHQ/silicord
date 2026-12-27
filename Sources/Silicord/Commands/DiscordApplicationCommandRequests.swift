@@ -298,14 +298,14 @@ struct CommandOptionWrite: Encodable {
             try write.setSuggestions(suggestions, value: ChoiceValue.string)
             return write
         case .integer(let min, let max, let suggestions):
-            try validateBounds(min, max, in: -9_007_199_254_740_991...9_007_199_254_740_991)
+            try validateBounds(min, max, in: CommandOptionRange.integer)
             var write = try option(.integer)
             write.minValue = min.map(ChoiceValue.integer)
             write.maxValue = max.map(ChoiceValue.integer)
             try write.setSuggestions(suggestions, value: ChoiceValue.integer)
             return write
         case .number(let min, let max, let suggestions):
-            try validateBounds(min, max, in: -9_007_199_254_740_992.0...9_007_199_254_740_992.0)
+            try validateBounds(min, max, in: CommandOptionRange.number)
             var write = try option(.number)
             write.minValue = min.map(ChoiceValue.number)
             write.maxValue = max.map(ChoiceValue.number)
@@ -384,10 +384,10 @@ struct CommandOptionWrite: Encodable {
                 guard length <= 100 else { throw DiscordApplicationCommandValidationError.invalidStringChoice }
                 textSize = nameSize + length
             case .integer(let integer):
-                try CommandOptionWrite.validateBounds(integer, integer, in: -9_007_199_254_740_991...9_007_199_254_740_991)
+                try CommandOptionWrite.validateBounds(integer, integer, in: CommandOptionRange.integer)
                 textSize = nameSize
             case .number(let number):
-                try CommandOptionWrite.validateBounds(number, number, in: -9_007_199_254_740_992.0...9_007_199_254_740_992.0)
+                try CommandOptionWrite.validateBounds(number, number, in: CommandOptionRange.number)
                 textSize = nameSize
             }
         }
