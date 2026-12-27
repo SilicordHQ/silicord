@@ -120,7 +120,7 @@ struct DiscordGatewayConnectionTests {
         try await first.process(gatewayReady)
         first.inject(gatewayReconnect)
 
-        try await f.advance(firstBackoff)
+        // A server-directed reconnect resumes without waiting for a backoff timer.
         let second = try await f.sockets.socket(1)
         second.inject(gatewayReconnect) // Valid even before Hello.
         try await f.advance(.milliseconds(1250))

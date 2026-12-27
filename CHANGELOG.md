@@ -12,3 +12,5 @@
 - Add an opt-in read-only Gateway smoke test for authenticated READY and heartbeat acknowledgments.
 - Add `DiscordClient` for scoped or explicit Gateway lifecycle management with a shared REST client, typed message deletion, and a runnable ping bot.
 - Add an opt-in live message round trip that verifies Gateway delivery and REST fetch, then cleans up only its test message.
+- Keep late REST rate-limit replies on the right bucket and resume promptly when the Gateway requests a reconnect.
+- Add offline release verification and performance workloads.

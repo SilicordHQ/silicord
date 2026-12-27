@@ -70,10 +70,11 @@ the stream ends or throws after shutdown or terminal failure.
 The connection discovers its endpoint and session-start budget through
 authenticated `GET /gateway/bot`. It sends heartbeats with the latest received
 sequence and attempts Resume after a missed acknowledgment or another resumable
-disconnect. Invalid sessions require a fresh Identify. Jittered retries stop
-after 12 consecutive failures without sustained health. Identify limits are
-coordinated only within one REST client. Do not run competing clients for
-the same bot.
+disconnect. When a failure streak starts with a server-requested reconnect
+and a resumable session, the client resumes without backoff. A non-resumable
+session requires a fresh Identify. Retries stop after 12 consecutive failures
+without sustained health. Identify limits are coordinated only within one
+REST client. Do not run competing clients for the same bot.
 
 This foundation supports one unsharded connection with uncompressed JSON.
 It does not persist sessions or implement compression, ETF, sharding, or voice.
@@ -84,6 +85,8 @@ It does not persist sessions or implement compression, ETF, sharding, or voice.
 - Xcode with Swift 6.4 or later
 
 Run `swift test` from the repository root. The current tests run offline and require no credentials.
+See [release verification](Docs/ReleaseVerification.md) for offline benchmarks,
+stress workloads, sanitizer checks, and public API and DocC verification.
 
 For the opt-in read-only REST smoke test, set `DISCORD_BOT_TOKEN`, `DISCORD_TEST_GUILD_ID`, and `DISCORD_TEST_CHANNEL_ID` in the ignored `.env` for the dedicated test bot and guild. Use unquoted or quoted values without inline comments. Run `swift run silicord-rest-smoke --live` from the repository root. It reads only bot identity and the configured channel, verifies the channel's guild, and prints no credentials or response payloads.
 

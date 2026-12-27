@@ -26,8 +26,8 @@ struct GatewayRecoveryTests {
         try await first.process(gatewayReady)
         first.inject(gatewayReconnect)
 
-        for (index, delay) in [625, 1250, 2500].enumerated() {
-            try await f.advance(.milliseconds(delay))
+        for (index, delay) in [0, 1250, 2500].enumerated() {
+            if delay > 0 { try await f.advance(.milliseconds(delay)) }
             let socket = try await f.sockets.socket(index + 1)
             socket.disconnect(nil)
         }
@@ -83,7 +83,7 @@ struct GatewayRecoveryTests {
             try await second.process(gatewayACK)
         }
 
-        second.inject(gatewayReconnect)
+        second.disconnect(nil)
         try await f.advance(firstBackoff)
         let resumed = try await f.handshake(socket: 2)
         #expect(resumed.writes == [GatewayOutput(opcode: 6, sequence: 41, resumeIsValid: true)])
@@ -175,5 +175,26 @@ struct GatewayRecoveryTests {
         #expect(socket.writes.last == GatewayOutput(opcode: 1, sequence: 41))
         #expect(socket.closedWith == nil)
         await f.connection.shutdown()
+    }
+
+    @Test func releasingTheConnectionCancelsItsOutstandingReadAndTimers() async throws {
+        let sockets = GatewaySocketFactory(expectedIntents: 0)
+        let time = ManualRESTClock()
+        let discovery = GatewayDiscoveryFixture(remaining: 100, endpoint: "wss://gateway.discord.gg", status: 200)
+        let rest = try DiscordRESTClient(botToken: fixtureToken, limiter: RESTRateLimiter(clock: time.clock),
+                                         transport: discovery.send)
+        let environment = GatewayEnvironment(now: time.clock.now, sleep: time.clock.sleep,
+                                             random: { 0.25 }, open: sockets.open)
+        var connection: DiscordGatewayConnection? = rest.makeGatewayConnection(intents: [], environment: environment)
+        weak let released = connection
+        let events = try await #require(connection).start()
+        let socket = try await sockets.socket(0)
+        try await eventually { time.nextSleepDelay == .seconds(15) }
+
+        connection = nil
+        try await eventually { socket.closedWith == .shutdown && !socket.hasPendingWork && time.nextSleepDelay == nil }
+        #expect(released == nil)
+        var iterator = events.makeAsyncIterator()
+        #expect(try await iterator.next() == nil)
     }
 }

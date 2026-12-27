@@ -109,7 +109,6 @@ struct GatewayEventTests {
         #expect(socket.writes.last == GatewayOutput(opcode: 1, sequence: 42))
         try await socket.process(gatewayACK)
         socket.inject(gatewayReconnect)
-        try await f.advance(firstBackoff)
         let second = try await f.handshake(socket: 1)
         #expect(second.writes == [GatewayOutput(opcode: 6, sequence: 42, resumeIsValid: true)])
         try await second.process(dispatch(43, name: "RESUMED"))

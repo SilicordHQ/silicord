@@ -159,7 +159,12 @@ actor RESTRateLimiter {
     private func observe(_ response: HTTPURLResponse, flight: Flight, advice: RetryAdvice, now: Instant) {
         let route = flight.route
         let previous = key(for: route)
-        var key = previous
+        // A reply without a bucket ID cannot move quota or a cooldown onto
+        // a newer binding. A provisional flight can use a subsequently learned ID.
+        var key = switch flight.bucket {
+        case .named: flight.bucket
+        case .provisional: previous
+        }
         var rebound = false
         if let header = header("X-RateLimit-Bucket", in: response), !header.isEmpty, header.utf8.count <= 256 {
             key = .named(header, major: route.major)
@@ -172,7 +177,7 @@ actor RESTRateLimiter {
         }
         var bucket = buckets[key, default: Bucket()]
 
-        if key != previous, var window = bucket.window {
+        if key != previous, rebound || flight.bucket != key, var window = bucket.window {
             // Discovery can reveal that an already-dispatched request spent a
             // credit here, even when its reply omits Remaining. Count siblings
             // first associated with this bucket by the same binding update, too.

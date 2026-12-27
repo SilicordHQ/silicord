@@ -174,6 +174,40 @@ import Testing
         _ = try await waiting.value
     }
 
+    @Test func aLate429WithoutBucketHeaderStillBlocksAliasesOfTheOriginalBucket() async throws {
+        let fixture = try RESTFixture()
+        let route = try channelRoute("1")
+        let alias = try channelRoute("1", message: "11")
+        let headers = [
+            "X-RateLimit-Bucket": "old", "X-RateLimit-Remaining": "8", "X-RateLimit-Reset-After": "10",
+        ]
+        try await fixture.reply(.get, to: route, headers: headers)
+        try await fixture.reply(.delete, to: alias, headers: headers)
+        let old = Task { try await fixture.client.send(.get, to: route) }
+        defer { old.cancel() }
+        try await fixture.waitForRequests(3)
+        try await fixture.reply(.get, to: route, headers: ["X-RateLimit-Bucket": "new"])
+        try await fixture.transport.respond(2, status: 429, headers: [
+            "X-RateLimit-Scope": "shared", "Retry-After": "61",
+        ])
+        await #expect(throws: DiscordAPIError.self) { try await old.value }
+
+        let waiting = Task { try await fixture.client.send(.delete, to: alias) }
+        defer { waiting.cancel() }
+        // Also detect a wrongly admitted alias promptly and release the fixture transport.
+        try await eventually {
+            if await fixture.limiter.queuedCount == 1 { return true }
+            return await fixture.transport.count > 4
+        }
+        let count = await fixture.transport.count
+        try #require(count == 4)
+        try await fixture.reply(.get, to: route)
+        fixture.time.advance(by: .seconds(61))
+        try await fixture.waitForRequests(6)
+        try await fixture.transport.respond(5)
+        _ = try await waiting.value
+    }
+
     @Test func relativeTimingCanCorrectAnExpiredWallClockEstimate() async throws {
         let fixture = try RESTFixture()
         let route = try channelRoute("1")

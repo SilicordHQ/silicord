@@ -5,6 +5,7 @@ import Foundation
 struct GatewayAttempt {
     enum Result: Equatable {
         case cancelled
+        case reconnectRequested
         case interrupted
         case unavailable
         case closed(Int)
@@ -191,7 +192,7 @@ struct GatewayAttempt {
             }
             // A bad application body must not repeatedly poison Resume's replay cursor.
             delivery.publish(dispatch)
-        case .reconnect: return .interrupted
+        case .reconnect: return .reconnectRequested
         case .invalidSession(let resumable): return .invalidSession(resumable: resumable)
         case .ignored: break
         }
