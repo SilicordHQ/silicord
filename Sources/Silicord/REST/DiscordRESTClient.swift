@@ -11,6 +11,7 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
     private let botToken: String
     private let limiter: RESTRateLimiter
     private let transport: Transport
+    private let gatewayAdmission = GatewayAdmission()
 
     /// Creates a client with a bot token, without the `Bot ` prefix.
     public convenience init(botToken: String) throws {
@@ -27,6 +28,27 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
         self.botToken = botToken
         self.limiter = limiter
         self.transport = transport
+    }
+
+    /// Creates an unsharded Gateway connection using this client's bot token and REST transport.
+    ///
+    /// Pass the bitwise union of the Gateway intents the bot needs. Only one connection
+    /// from this client can run at a time. Use one REST client per token and do not run
+    /// competing Gateway clients for the same bot.
+    public func makeGatewayConnection(intents: UInt64) -> DiscordGatewayConnection {
+        makeGatewayConnection(intents: intents, environment: .live)
+    }
+
+    func makeGatewayConnection(intents: UInt64, environment: GatewayEnvironment) -> DiscordGatewayConnection {
+        DiscordGatewayConnection(lifecycle: GatewayLifecycle(
+            botToken: botToken, intents: intents, admission: gatewayAdmission,
+            discover: {
+                try await self.decode(
+                    GatewayBotResponse.self, method: .get, from: DiscordRoute([.literal("gateway"), .literal("bot")])
+                )
+            },
+            environment: environment
+        ))
     }
 
     /// Sends an authenticated request and returns the bytes of a successful response.
