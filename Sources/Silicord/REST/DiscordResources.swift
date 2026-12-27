@@ -1,7 +1,7 @@
 import Foundation
 
 /// The core identity fields of a Discord user.
-public struct DiscordUser: Decodable, Sendable {
+public struct DiscordUser: Decodable, Equatable, Sendable {
     /// The user's identifier.
     public let id: UserID
     /// The user's account name.
@@ -23,12 +23,21 @@ public struct DiscordUser: Decodable, Sendable {
 
     /// Decodes the user object, requiring keys for documented nullable fields.
     public init(from decoder: any Decoder) throws {
+        try self.init(from: decoder, allowOmittedNullableFields: false)
+    }
+
+    init(from decoder: any Decoder, allowOmittedNullableFields: Bool) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         id = try fields.decode(UserID.self, forKey: .id)
         username = try fields.decode(String.self, forKey: .username)
         discriminator = try fields.decode(String.self, forKey: .discriminator)
-        globalName = try fields.decode(String?.self, forKey: .globalName)
-        avatar = try fields.decode(String?.self, forKey: .avatar)
+        if allowOmittedNullableFields {
+            globalName = try fields.decodeIfPresent(String.self, forKey: .globalName)
+            avatar = try fields.decodeIfPresent(String.self, forKey: .avatar)
+        } else {
+            globalName = try fields.decode(String?.self, forKey: .globalName)
+            avatar = try fields.decode(String?.self, forKey: .avatar)
+        }
         isBot = try fields.decodeIfPresent(Bool.self, forKey: .isBot)
     }
 }
@@ -52,10 +61,10 @@ public struct DiscordChannel: Decodable, Sendable {
     }
 }
 
-/// The core fields of a Discord message returned by the HTTP API.
-public struct DiscordMessage: Decodable, Sendable {
+/// The core fields shared by REST messages and Gateway message dispatches.
+public struct DiscordMessage: Decodable, Equatable, Sendable {
     /// A user or webhook presented as the message author.
-    public struct Author: Sendable {
+    public struct Author: Equatable, Sendable {
         /// An author identifier scoped to the source of the message.
         public enum ID: Sendable, Equatable {
             /// An ordinary user or bot author.

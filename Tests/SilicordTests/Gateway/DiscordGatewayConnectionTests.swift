@@ -29,8 +29,12 @@ struct DiscordGatewayConnectionTests {
         try await socket.process(gatewayACK)
 
         var iterator = events.makeAsyncIterator()
-        #expect(try await iterator.next() == DiscordGatewayEvent(name: "READY", sequence: 41))
-        #expect(try await iterator.next() == DiscordGatewayEvent(name: "FUTURE_EVENT", sequence: 42))
+        let ready = try #require(await iterator.next())
+        let unknown = try #require(await iterator.next())
+        #expect(ready.name == "READY" && ready.sequence == 41)
+        #expect(unknown.name == "FUTURE_EVENT" && unknown.sequence == 42)
+        #expect(ready.droppedEvents(since: nil) == 0)
+        #expect(unknown.droppedEvents(since: ready) == 0)
 
         try await f.advance(.seconds(8))
         try await socket.waitForWrites(4)
@@ -204,7 +208,7 @@ struct DiscordGatewayConnectionTests {
         let f = try GatewayFixture()
         _ = try await f.connection.start()
         await #expect(throws: DiscordGatewayError.alreadyUsed) { try await f.connection.start() }
-        let other = f.client.makeGatewayConnection(intents: 513, environment: f.environment)
+        let other = f.client.makeGatewayConnection(intents: [.guilds, .guildMessages], environment: f.environment)
         await #expect(throws: DiscordGatewayError.connectionInUse) { try await other.start() }
         let first = try await f.sockets.socket(0)
         await f.connection.shutdown()
@@ -217,7 +221,7 @@ struct DiscordGatewayConnectionTests {
         await other.shutdown()
         #expect(!f.sockets.overlap)
 
-        let unused = f.client.makeGatewayConnection(intents: 513, environment: f.environment)
+        let unused = f.client.makeGatewayConnection(intents: [.guilds, .guildMessages], environment: f.environment)
         await unused.shutdown()
         await #expect(throws: DiscordGatewayError.alreadyUsed) { try await unused.start() }
     }
@@ -226,7 +230,7 @@ struct DiscordGatewayConnectionTests {
         let f = try RESTFixture()
         let sockets = GatewaySocketFactory()
         let env = GatewayEnvironment(now: f.time.clock.now, sleep: f.time.clock.sleep, random: { 0.25 }, open: sockets.open)
-        let connection = f.client.makeGatewayConnection(intents: 513, environment: env)
+        let connection = f.client.makeGatewayConnection(intents: [.guilds, .guildMessages], environment: env)
         let events = try await connection.start()
         try await f.waitForRequests(1)
         await connection.shutdown()
@@ -280,7 +284,15 @@ struct DiscordGatewayConnectionTests {
         await f.connection.shutdown()
 
         var retained: [Int64] = []
-        for try await event in events { retained.append(event.sequence) }
+        var previous: DiscordGatewayEvent?
+        var lost: UInt64 = 0
+        for try await event in events {
+            lost += event.droppedEvents(since: previous)
+            previous = event
+            retained.append(event.sequence)
+            #expect(event.sessionIndex == 1)
+        }
         #expect(retained == Array(786...1041))
+        #expect(lost == 745)
     }
 }

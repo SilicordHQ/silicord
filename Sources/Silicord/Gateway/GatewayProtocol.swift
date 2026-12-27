@@ -55,13 +55,20 @@ struct GatewaySession: Sendable {
     var sequence: Int64
 }
 
+struct GatewayDispatch: Sendable {
+    let name: String
+    let sequence: Int64
+    let ready: GatewaySession?
+    var payload: DiscordGatewayEvent.Payload
+}
+
 enum GatewayPayload: Decodable, Sendable {
     case hello(Duration)
     case heartbeatRequest
     case heartbeatACK
     case reconnect
     case invalidSession(resumable: Bool)
-    case dispatch(DiscordGatewayEvent, ready: GatewaySession?)
+    case dispatch(GatewayDispatch)
     case ignored
 
     private enum Field: String, CodingKey { case op, d, s, t }
@@ -71,7 +78,7 @@ enum GatewayPayload: Decodable, Sendable {
         enum CodingKeys: String, CodingKey { case heartbeatInterval = "heartbeat_interval" }
     }
 
-    private struct Ready: Decodable {
+    private struct ReadySession: Decodable {
         let sessionID: String
         let resumeURL: String
         enum CodingKeys: String, CodingKey {
@@ -89,15 +96,28 @@ enum GatewayPayload: Decodable, Sendable {
             guard !name.isEmpty, name.utf8.count <= 256, sequence >= 0, fields.contains(.d) else {
                 throw GatewayPayloadError.malformed
             }
-            let event = DiscordGatewayEvent(name: name, sequence: sequence)
-            if name == "READY" {
-                let ready = try fields.decode(Ready.self, forKey: .d)
-                guard !ready.sessionID.isEmpty, ready.sessionID.utf8.count <= 1024,
-                      let url = gatewayURL(ready.resumeURL) else { throw GatewayPayloadError.malformed }
-                self = .dispatch(event, ready: GatewaySession(id: ready.sessionID, url: url, sequence: sequence))
-            } else {
-                self = .dispatch(event, ready: nil)
+            var ready: GatewaySession?
+            var payload: DiscordGatewayEvent.Payload
+            switch name {
+            case "READY":
+                let credentials = try fields.decode(ReadySession.self, forKey: .d)
+                guard !credentials.sessionID.isEmpty, credentials.sessionID.utf8.count <= 1024,
+                      let url = gatewayURL(credentials.resumeURL) else { throw GatewayPayloadError.malformed }
+                ready = GatewaySession(id: credentials.sessionID, url: url, sequence: sequence)
+                payload = (try? fields.decode(GatewayReadyBody.self, forKey: .d)).map { .ready($0.value) } ?? .malformed
+            case "RESUMED":
+                if try fields.decodeNil(forKey: .d) {
+                    payload = .resumed(DiscordGatewayResumed())
+                } else {
+                    let body = try? fields.nestedContainer(keyedBy: Field.self, forKey: .d)
+                    payload = body == nil ? .malformed : .resumed(DiscordGatewayResumed())
+                }
+            case "MESSAGE_CREATE":
+                payload = (try? fields.decode(GatewayMessageBody.self, forKey: .d)).map { .messageCreate($0.value) } ?? .malformed
+            default:
+                payload = .unknown(nil)
             }
+            self = .dispatch(GatewayDispatch(name: name, sequence: sequence, ready: ready, payload: payload))
         case 1: self = .heartbeatRequest
         case 7: self = .reconnect
         case 9: self = .invalidSession(resumable: try fields.decode(Bool.self, forKey: .d))
@@ -108,6 +128,56 @@ enum GatewayPayload: Decodable, Sendable {
         case 11: self = .heartbeatACK
         default: self = .ignored
         }
+    }
+
+    static func decode(_ text: String) throws -> Self {
+        let bytes = Data(text.utf8)
+        let payload = try JSONDecoder().decode(Self.self, from: bytes)
+        // Only unsupported dispatches may retain the original bytes. In particular,
+        // malformed known bodies must never fall back to exposing READY credentials.
+        if case .dispatch(var dispatch) = payload, case .unknown = dispatch.payload, bytes.count <= 64 * 1024 {
+            dispatch.payload = .unknown(DiscordGatewayUnknownPayload(envelope: bytes))
+            return .dispatch(dispatch)
+        }
+        return payload
+    }
+}
+
+private struct GatewayReadyBody: Decodable {
+    let value: DiscordGatewayReady
+
+    private struct Guild: Decodable { let id: GuildID }
+    private struct Application: Decodable { let id: ApplicationID }
+    private enum Field: String, CodingKey { case v, user, guilds, application }
+
+    init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: Field.self)
+        let version = try fields.decode(Int.self, forKey: .v)
+        let user = try DiscordUser(from: fields.superDecoder(forKey: .user), allowOmittedNullableFields: true)
+        let guildIDs = try fields.decode([Guild].self, forKey: .guilds).map(\.id)
+        let application = try fields.decode(Application.self, forKey: .application)
+        value = DiscordGatewayReady(version: version, user: user, guildIDs: guildIDs, applicationID: application.id)
+    }
+}
+
+private struct GatewayMessageBody: Decodable {
+    let value: DiscordGatewayMessageCreate
+
+    private struct Mention: Decodable { let id: UserID }
+    private enum Field: String, CodingKey {
+        case guildID = "guild_id"
+        case channelType = "channel_type"
+        case mentions
+    }
+
+    init(from decoder: any Decoder) throws {
+        let message = try DiscordMessage(from: decoder)
+        let fields = try decoder.container(keyedBy: Field.self)
+        value = DiscordGatewayMessageCreate(
+            message: message, guildID: try fields.decodeIfPresent(GuildID.self, forKey: .guildID),
+            channelType: try fields.decodeIfPresent(Int.self, forKey: .channelType),
+            mentionedUserIDs: try fields.decode([Mention].self, forKey: .mentions).map(\.id)
+        )
     }
 }
 

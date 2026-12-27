@@ -16,7 +16,7 @@ struct GatewayOutput: Equatable, Sendable {
         self.resumeIsValid = resumeIsValid
     }
 
-    init(_ text: String) throws {
+    init(_ text: String, expectedIntents: UInt64) throws {
         guard let fields = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any],
               let opcode = fields["op"] as? Int else { throw FixtureError.missingRequest }
         self.init(opcode: opcode)
@@ -26,7 +26,7 @@ struct GatewayOutput: Equatable, Sendable {
         } else if let body = fields["d"] as? [String: Any] {
             if opcode == 2 {
                 identifyIsValid = (body["token"] as? String == fixtureToken)
-                    && (body["intents"] as? UInt64 == 513)
+                    && (body["intents"] as? UInt64 == expectedIntents)
                     && (body["properties"] as? [String: String] == ["os": "macos", "browser": "Silicord", "device": "Silicord"])
                     && Set(body.keys) == ["token", "intents", "properties"]
             } else if opcode == 6 {
@@ -55,6 +55,9 @@ final class FixtureGatewaySocket: GatewaySocket {
     }
 
     private let state = Mutex(State())
+    private let expectedIntents: UInt64
+
+    init(expectedIntents: UInt64) { self.expectedIntents = expectedIntents }
 
     var writes: [GatewayOutput] { state.withLock { $0.writes } }
     var reads: Int { state.withLock { $0.reads } }
@@ -82,7 +85,7 @@ final class FixtureGatewaySocket: GatewaySocket {
     }
 
     func send(_ text: String) async throws(GatewaySocketFailure) {
-        guard let output = try? GatewayOutput(text) else { throw GatewaySocketFailure() }
+        guard let output = try? GatewayOutput(text, expectedIntents: expectedIntents) else { throw GatewaySocketFailure() }
         let result: Write = await withCheckedContinuation { continuation in
             state.withLock {
                 if $0.closedWith != nil || $0.writer != nil {
@@ -151,8 +154,12 @@ final class GatewaySocketFactory: Sendable {
 
     private let state = Mutex(State())
 
+    private let expectedIntents: UInt64
+
+    init(expectedIntents: UInt64 = 513) { self.expectedIntents = expectedIntents }
+
     func open(_ url: URL) -> any GatewaySocket {
-        let socket = FixtureGatewaySocket()
+        let socket = FixtureGatewaySocket(expectedIntents: expectedIntents)
         state.withLock {
             if let previous = $0.sockets.last, previous.closedWith == nil || previous.hasPendingWork {
                 $0.overlap = true
@@ -208,20 +215,24 @@ final class GatewayDiscoveryFixture: Sendable {
 
 struct GatewayFixture {
     let time = ManualRESTClock()
-    let sockets = GatewaySocketFactory()
+    let sockets: GatewaySocketFactory
     let discovery: GatewayDiscoveryFixture
     let client: DiscordRESTClient
     let environment: GatewayEnvironment
     let connection: DiscordGatewayConnection
 
-    init(remaining: Int = 10, endpoint: String = "wss://gateway.discord.gg/", status: Int = 200) throws {
+    init(
+        remaining: Int = 10, endpoint: String = "wss://gateway.discord.gg/", status: Int = 200,
+        intents: DiscordGatewayIntents = [.guilds, .guildMessages]
+    ) throws {
+        sockets = GatewaySocketFactory(expectedIntents: intents.rawValue)
         let discovery = GatewayDiscoveryFixture(remaining: remaining, endpoint: endpoint, status: status)
         self.discovery = discovery
         client = try DiscordRESTClient(botToken: fixtureToken, limiter: RESTRateLimiter(clock: time.clock)) {
             try discovery.send($0)
         }
         environment = GatewayEnvironment(now: time.clock.now, sleep: time.clock.sleep, random: { 0.25 }, open: sockets.open)
-        connection = client.makeGatewayConnection(intents: 513, environment: environment)
+        connection = client.makeGatewayConnection(intents: intents, environment: environment)
     }
 
     func waitForTimer(_ delay: Duration) async throws {
@@ -252,9 +263,16 @@ let gatewayHello = hello(intervalMilliseconds: 8_000)
 func hello(intervalMilliseconds: Int) -> String {
     #"{"op":10,"d":{"heartbeat_interval":\#(intervalMilliseconds)}}"#
 }
-let gatewayReady = """
-{"op":0,"s":41,"t":"READY","d":{"session_id":"fixture-session-private","resume_gateway_url":"wss://gateway-us-east1-b.discord.gg/?v=9&compress=zlib-stream"}}
-"""
+let gatewayReady = readyDispatch(sequence: 41)
+
+func readyDispatch(sequence: Int) -> String {
+    """
+    {"op":0,"s":\(sequence),"t":"READY","d":{"v":10,"session_id":"fixture-session-private",
+    "resume_gateway_url":"wss://gateway-us-east1-b.discord.gg/?v=9&compress=zlib-stream",
+    "user":{"id":"123","username":"fixture-bot","discriminator":"0","bot":true},
+    "guilds":[{"id":"456","unavailable":true}],"application":{"id":"789"}}}
+    """
+}
 let gatewayACK = #"{"op":11}"#
 let gatewayReconnect = #"{"op":7,"d":null}"#
 let firstBackoff = Duration.milliseconds(625)

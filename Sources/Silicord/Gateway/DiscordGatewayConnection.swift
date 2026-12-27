@@ -1,23 +1,6 @@
 import Foundation
 import Synchronization
 
-/// Metadata for a Discord Gateway dispatch. No event body or session credentials are retained.
-public struct DiscordGatewayEvent: Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
-    /// The exact event name, including `READY`, `RESUMED`, and names unknown to Silicord.
-    public let name: String
-    /// The sequence Discord assigned to this dispatch. Sequences belong to a session.
-    public let sequence: Int64
-
-    /// A description that omits server-provided text.
-    public var description: String { "DiscordGatewayEvent(sequence: \(sequence))" }
-
-    /// A debug description that omits server-provided text.
-    public var debugDescription: String { description }
-
-    /// Reflection omits server-provided text.
-    public var customMirror: Mirror { Mirror(self, children: ["sequence": sequence]) }
-}
-
 /// A Gateway failure that does not contain credentials, response bodies, or close reasons.
 public enum DiscordGatewayError: Error, Equatable, Sendable {
     /// This connection was already started or shut down.
@@ -40,7 +23,7 @@ public enum DiscordGatewayError: Error, Equatable, Sendable {
 
 /// A single-use, unsharded Discord v10 Gateway connection with automatic recovery.
 ///
-/// Create one with ``DiscordRESTClient/makeGatewayConnection(intents:)``. Retain
+/// Create one with `DiscordRESTClient.makeGatewayConnection(intents:)`. Retain
 /// the connection while using it and call ``shutdown()`` to end its session.
 public actor DiscordGatewayConnection: CustomReflectable {
     private let lifecycle: GatewayLifecycle
@@ -56,11 +39,25 @@ public actor DiscordGatewayConnection: CustomReflectable {
     /// Starts the connection in the background and returns its single-consumer event stream.
     ///
     /// Returning does not imply authentication succeeded. Wait for a `READY` event.
-    /// The stream retains only the newest 256 events, discarding the oldest on overflow.
+    /// The stream delivers dispatches in receive order and retains the newest 256
+    /// when the consumer falls behind. Use ``DiscordGatewayEvent/droppedEvents(since:)``
+    /// to detect discarded events, including loss before the first delivery.
     /// A slow, absent, or cancelled consumer does not stop the connection or affect Resume.
     /// Events already buffered may still be read after shutdown or before a terminal error.
     /// A second start throws, even after the first run has finished.
     public func start() throws -> AsyncThrowingStream<DiscordGatewayEvent, any Error> {
+        try start(probe: nil)
+    }
+
+    // The opt-in smoke test observes only matched ACKs on the first socket.
+    package func startProbe() throws -> (
+        events: AsyncThrowingStream<DiscordGatewayEvent, any Error>, heartbeatAcknowledgments: AsyncStream<Void>
+    ) {
+        let (acks, probe) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(2))
+        return (try start(probe: probe), acks)
+    }
+
+    private func start(probe: AsyncStream<Void>.Continuation?) throws -> AsyncThrowingStream<DiscordGatewayEvent, any Error> {
         guard !used else { throw DiscordGatewayError.alreadyUsed }
         try Task.checkCancellation()
         try lifecycle.admission.acquire()
@@ -70,9 +67,10 @@ public actor DiscordGatewayConnection: CustomReflectable {
             bufferingPolicy: .bufferingNewest(256)
         )
         task = Task { [lifecycle] in
-            let failure = await lifecycle.run(events: continuation)
+            let failure = await lifecycle.run(events: continuation, probe: probe)
             lifecycle.admission.release()
             continuation.finish(throwing: failure)
+            probe?.finish()
         }
         return stream
     }

@@ -95,7 +95,9 @@ struct GatewayProtocolTests {
         }
         #expect(f.sockets.count == 0)
 
-        let event = DiscordGatewayEvent(name: fixtureToken, sequence: 1)
+        let event = DiscordGatewayEvent(
+            name: fixtureToken, sequence: 1, deliveryIndex: 1, sessionIndex: 1, payload: .malformed
+        )
         var reflection = ""
         dump(f.connection, to: &reflection)
         dump(event, to: &reflection)

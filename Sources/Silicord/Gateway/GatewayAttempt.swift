@@ -63,7 +63,8 @@ struct GatewayAttempt {
     let socket: any GatewaySocket
     let environment: GatewayEnvironment
     private(set) var session: GatewaySession?
-    let events: AsyncThrowingStream<DiscordGatewayEvent, any Error>.Continuation
+    private(set) var delivery: GatewayDelivery
+    let probe: AsyncStream<Void>.Continuation?
     let authenticate: (GatewaySession?) throws -> String
     let recordIdentify: @Sendable () -> Void
 
@@ -79,13 +80,14 @@ struct GatewayAttempt {
 
     init(
         socket: any GatewaySocket, environment: GatewayEnvironment, session: GatewaySession?,
-        events: AsyncThrowingStream<DiscordGatewayEvent, any Error>.Continuation,
+        delivery: GatewayDelivery, probe: AsyncStream<Void>.Continuation?,
         authenticate: @escaping (GatewaySession?) throws -> String, recordIdentify: @escaping @Sendable () -> Void
     ) {
         self.socket = socket
         self.environment = environment
         self.session = session
-        self.events = events
+        self.delivery = delivery
+        self.probe = probe
         self.authenticate = authenticate
         self.recordIdentify = recordIdentify
     }
@@ -167,26 +169,28 @@ struct GatewayAttempt {
         case .heartbeatACK:
             if !unacknowledged.isEmpty {
                 unacknowledged.removeFirst()
+                if phase == .active { probe?.yield(()) }
                 if let activeSince, activeSince.duration(to: environment.now()) >= .seconds(60) {
                     stable = true
                 }
             }
-        case .dispatch(let event, let ready):
-            if let ready {
+        case .dispatch(let dispatch):
+            if let ready = dispatch.ready {
                 guard phase == .identifying else { return .protocolViolation }
                 session = ready
                 markActive()
             } else {
                 guard phase == .resuming || phase == .active, let previous = session?.sequence,
-                      event.sequence >= previous else { return .protocolViolation }
-                if event.name == "RESUMED" {
+                      dispatch.sequence >= previous else { return .protocolViolation }
+                if dispatch.name == "RESUMED" {
                     guard phase == .resuming else { return .protocolViolation }
                     markActive()
                 }
                 // Events replayed before RESUMED also advance the resume cursor.
-                session?.sequence = event.sequence
+                session?.sequence = dispatch.sequence
             }
-            events.yield(event)
+            // A bad application body must not repeatedly poison Resume's replay cursor.
+            delivery.publish(dispatch)
         case .reconnect: return .interrupted
         case .invalidSession(let resumable): return .invalidSession(resumable: resumable)
         case .ignored: break
@@ -251,7 +255,7 @@ struct GatewayAttempt {
             catch { return .disconnected(error.code) }
 
             guard case .text(let text) = frame, text.utf8.count <= gatewayMaximumFrameBytes,
-                  let payload = try? JSONDecoder().decode(GatewayPayload.self, from: Data(text.utf8)) else {
+                  let payload = try? GatewayPayload.decode(text) else {
                 return .malformed
             }
             return .payload(payload)

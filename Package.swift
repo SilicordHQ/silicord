@@ -8,10 +8,13 @@ let package = Package(
     products: [
         .library(name: "Silicord", targets: ["Silicord"]),
         .executable(name: "silicord-rest-smoke", targets: ["SilicordRESTSmoke"]),
+        .executable(name: "silicord-gateway-smoke", targets: ["SilicordGatewaySmoke"]),
     ],
     targets: [
         .target(name: "Silicord"),
-        .executableTarget(name: "SilicordRESTSmoke", dependencies: ["Silicord"]),
+        .target(name: "SilicordSmokeSupport", dependencies: ["Silicord"]),
+        .executableTarget(name: "SilicordRESTSmoke", dependencies: ["Silicord", "SilicordSmokeSupport"]),
+        .executableTarget(name: "SilicordGatewaySmoke", dependencies: ["Silicord", "SilicordSmokeSupport"]),
         .testTarget(name: "SilicordTests", dependencies: ["Silicord"]),
     ],
     swiftLanguageModes: [.v6]

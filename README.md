@@ -8,16 +8,26 @@ For typed operations, use `currentUser()`, `channel(_:)`, `message(_:in:)`, or `
 
 ## Gateway
 
-Create a Gateway connection from the bot’s REST client. Pass the bitwise union of the
-[Gateway intents](https://docs.discord.com/developers/events/gateway#gateway-intents) the bot needs.
+Create a Gateway connection from the bot's REST client using
+`DiscordGatewayIntents`. Request only the [intents](https://docs.discord.com/developers/events/gateway#gateway-intents)
+you need. `DiscordGatewayIntents(rawValue:)` preserves flags that Silicord does
+not yet name, and the factory still accepts a raw `UInt64`.
 
 ```swift
-let gateway = rest.makeGatewayConnection(intents: 1) // GUILDS
+let gateway = rest.makeGatewayConnection(intents: [.guildMessages, .directMessages])
 let events = try await gateway.start()
+var previous: DiscordGatewayEvent?
+
 do {
     for try await event in events {
-        // READY starts a new session; RESUMED follows replay in an existing session.
-        handleDispatch(name: event.name, sequence: event.sequence)
+        let newSession = previous.map { $0.sessionIndex != event.sessionIndex } ?? false
+        if newSession || event.droppedEvents(since: previous) > 0 {
+            // Invalidate state that depended on the prior session or missed events.
+        }
+        previous = event
+        if case .messageCreate(let received) = event.payload {
+            handleMessage(received.message, guild: received.guildID)
+        }
     }
 } catch {
     await gateway.shutdown()
@@ -26,32 +36,42 @@ do {
 await gateway.shutdown()
 ```
 
-`start()` launches the connection without waiting for `READY`. Keep the connection
-alive and call `shutdown()` when the bot should go offline, even if no task is
-consuming events. Shutdown cancels discovery, socket activity, and retry delays;
-an open socket is closed normally to invalidate its session. A connection is
-single-use. To start again, create a new connection from the same REST client.
+`start()` returns before authentication. Keep the connection alive and call
+`shutdown()` to cancel socket activity and retry delays. It closes an open
+socket normally to invalidate the session. Ending iteration does not shut down
+the connection. To start again, create a new connection from the same REST client.
 
-The stream is for one consumer and exposes dispatch names and sequence numbers,
-not event bodies. It buffers the newest 256 dispatches, dropping the oldest on
-overflow. The consumer can miss `READY` or `RESUMED` if it falls behind; dropping
-events does not affect the wire-level resume cursor. On shutdown or terminal
-failure, buffered events can drain before the stream ends or throws. Ending
-iteration does not shut down the socket.
+`READY` exposes bot identity, API version, application ID, and guild IDs, but
+not its session ID or resume URL. `RESUMED` marks the end of replay.
+`MESSAGE_CREATE` exposes the core message plus optional guild and channel
+context and mentioned user IDs. Discord may withhold message content unless
+the bot has the privileged `.messageContent` intent. Unknown names are
+preserved. Their bodies can be decoded into caller-defined types if the
+original JSON envelope is at most 64 KiB; a larger unknown event still has
+its name and sequence. A valid dispatch whose known body cannot be decoded
+is delivered as `.malformed` and advances the resume cursor. Treat it as
+missing event data.
+
+The stream is for one consumer and delivers dispatches in receive order. It
+keeps the newest 256 and drops the oldest without blocking the socket.
+Call `droppedEvents(since:)` with the previous consumed event, or nil on the
+first iteration, to detect local loss before processing the next event.
+`sessionIndex` changes on every fresh Identify confirmed by READY, even if
+READY itself is dropped. Resume and replay keep the same index. Resume only
+recovers events missed at the socket, not local buffer drops. Rebuild any
+affected state from an authoritative source. Buffered events can drain before
+the stream ends or throws after shutdown or terminal failure.
 
 The connection discovers its endpoint and session-start budget through
-authenticated `GET /gateway/bot`. It refreshes the short-lived discovery snapshot
-when needed. It sends heartbeats with the latest received sequence and attempts
-Resume after a missed acknowledgment or another resumable disconnect. Invalid
-sessions and close codes that invalidate the session instead require a fresh
-Identify. Retries use jittered backoff and stop after 12 consecutive failures
-without sustained health. The client limits Identify to one in a five-second
-window and stops when no session starts remain. These controls are local to
-one REST client; do not run competing clients for the same bot.
+authenticated `GET /gateway/bot`. It sends heartbeats with the latest received
+sequence and attempts Resume after a missed acknowledgment or another resumable
+disconnect. Invalid sessions require a fresh Identify. Jittered retries stop
+after 12 consecutive failures without sustained health. Identify limits are
+coordinated only within one REST client. Do not run competing clients for
+the same bot.
 
-This foundation supports one unsharded connection, uncompressed JSON, and
-dispatch metadata. It does not persist sessions, implement compression, ETF,
-sharding, voice, or expose event bodies.
+This foundation supports one unsharded connection with uncompressed JSON.
+It does not persist sessions or implement compression, ETF, sharding, or voice.
 
 ## Requirements
 
@@ -61,6 +81,13 @@ sharding, voice, or expose event bodies.
 Run `swift test` from the repository root. The current tests run offline and require no credentials.
 
 For the opt-in read-only REST smoke test, set `DISCORD_BOT_TOKEN`, `DISCORD_TEST_GUILD_ID`, and `DISCORD_TEST_CHANNEL_ID` in the ignored `.env` for the dedicated test bot and guild. Use unquoted or quoted values without inline comments. Run `swift run silicord-rest-smoke --live` from the repository root. It reads only bot identity and the configured channel, verifies the channel's guild, and prints no credentials or response payloads.
+
+For the opt-in Gateway smoke test, run `swift run silicord-gateway-smoke --live`
+with the same dedicated `.env`. It verifies the REST bot identity and configured
+test channel, opens one Gateway socket with no optional intents, checks READY
+against the REST identity and test guild, waits for two heartbeat acknowledgments,
+and shuts down. It has a 120-second deadline, never reconnects or touches messages,
+and prints neither credentials nor payloads.
 
 ## License
 

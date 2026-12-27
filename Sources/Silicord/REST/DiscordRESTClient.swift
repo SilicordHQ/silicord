@@ -35,13 +35,18 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
     /// Pass the bitwise union of the Gateway intents the bot needs. Only one connection
     /// from this client can run at a time. Use one REST client per token and do not run
     /// competing Gateway clients for the same bot.
-    public func makeGatewayConnection(intents: UInt64) -> DiscordGatewayConnection {
+    public func makeGatewayConnection(intents: DiscordGatewayIntents) -> DiscordGatewayConnection {
         makeGatewayConnection(intents: intents, environment: .live)
     }
 
-    func makeGatewayConnection(intents: UInt64, environment: GatewayEnvironment) -> DiscordGatewayConnection {
+    /// Creates a Gateway connection with an explicit raw intent bitmask.
+    public func makeGatewayConnection(intents: UInt64) -> DiscordGatewayConnection {
+        makeGatewayConnection(intents: DiscordGatewayIntents(rawValue: intents))
+    }
+
+    func makeGatewayConnection(intents: DiscordGatewayIntents, environment: GatewayEnvironment) -> DiscordGatewayConnection {
         DiscordGatewayConnection(lifecycle: GatewayLifecycle(
-            botToken: botToken, intents: intents, admission: gatewayAdmission,
+            botToken: botToken, intents: intents.rawValue, admission: gatewayAdmission,
             discover: {
                 try await self.decode(
                     GatewayBotResponse.self, method: .get, from: DiscordRoute([.literal("gateway"), .literal("bot")])

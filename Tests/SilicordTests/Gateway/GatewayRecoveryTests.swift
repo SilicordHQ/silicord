@@ -129,7 +129,7 @@ struct GatewayRecoveryTests {
         _ = try await f.handshake()
         await f.connection.shutdown()
 
-        let replacement = f.client.makeGatewayConnection(intents: 513, environment: f.environment)
+        let replacement = f.client.makeGatewayConnection(intents: [.guilds, .guildMessages], environment: f.environment)
         let events = try await replacement.start()
         try await f.advance(.seconds(5))
         var iterator = events.makeAsyncIterator()

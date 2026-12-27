@@ -18,7 +18,10 @@ struct GatewayLifecycle: Sendable {
         self.environment = environment
     }
 
-    func run(events: AsyncThrowingStream<DiscordGatewayEvent, any Error>.Continuation) async -> DiscordGatewayError? {
+    func run(
+        events: AsyncThrowingStream<DiscordGatewayEvent, any Error>.Continuation, probe: AsyncStream<Void>.Continuation?
+    ) async -> DiscordGatewayError? {
+        var delivery = GatewayDelivery(events: events)
         var discovery: Discovery?
         var session: GatewaySession?
         var consecutiveFailures = 0
@@ -54,7 +57,8 @@ struct GatewayLifecycle: Sendable {
 
                 try Task.checkCancellation()
                 var attempt = GatewayAttempt(
-                    socket: environment.open(url), environment: environment, session: session, events: events,
+                    socket: environment.open(url), environment: environment, session: session,
+                    delivery: delivery, probe: probe,
                     authenticate: { session in
                         if let session {
                             return try GatewayCommand(op: 6, d: GatewayResume(
@@ -67,6 +71,7 @@ struct GatewayLifecycle: Sendable {
                 )
                 result = await attempt.run()
                 session = attempt.session
+                delivery = attempt.delivery
                 if attempt.stable { consecutiveFailures = 0 }
 
                 if result.endpointUnavailable, resuming {
@@ -88,6 +93,7 @@ struct GatewayLifecycle: Sendable {
             }
             if Task.isCancelled || result == .cancelled { return nil }
             if let failure = result.terminalFailure { return failure }
+            if probe != nil { return nil } // A live probe never opens a replacement socket.
             if result.invalidatesSession { session = nil }
 
             consecutiveFailures += 1
