@@ -28,6 +28,14 @@ import Silicord
 
 @main
 struct Consumer {
+    // A downstream switch can adopt selected typed events and keep a default.
+    static func handlesMessageChanges(_ payload: DiscordGatewayEvent.Payload) -> Bool {
+        switch payload {
+        case .messageUpdate, .messageDelete, .messageDeleteBulk: true
+        default: false
+        }
+    }
+
     static func main() async throws {
         let id = ChannelID(rawValue: UInt64.max)
         let encoded = try JSONEncoder().encode(id)
@@ -38,6 +46,7 @@ struct Consumer {
         let rest = try DiscordRESTClient(botToken: "fixture-not-a-credential")
         let client = DiscordClient(rest: rest, intents: [.guildMessages, .messageContent])
         precondition(client.rest === rest)
+        precondition(!handlesMessageChanges(.malformed))
         await client.shutdown() // No start: no Discord traffic.
         do {
             _ = try await client.start()

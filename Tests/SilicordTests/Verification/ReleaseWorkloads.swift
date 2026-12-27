@@ -4,7 +4,7 @@ import Testing
 @testable import Silicord
 
 /// Opt-in so correctness tests do not run timed workloads or wall-clock sleeps.
-@Suite(.timeLimit(.minutes(1)), .enabled(if: ProcessInfo.processInfo.environment["SILICORD_WORKLOAD"] != nil))
+@Suite(.timeLimit(.minutes(3)), .enabled(if: ProcessInfo.processInfo.environment["SILICORD_WORKLOAD"] != nil))
 struct ReleaseWorkloads {
     private static let clock = ContinuousClock()
 
@@ -18,8 +18,13 @@ struct ReleaseWorkloads {
         case "gateway":
             try await gateway(bursts: 8, report: false)
             for _ in 0..<5 { try await gateway(bursts: 128, report: true) }
+        case "gateway-update":
+            try typedGatewayDecode(Self.updateFrames)
+        case "gateway-reactions":
+            try typedGatewayDecode(Self.reactionFrames)
         case "gateway-soak": try await soakGateway()
-        case "resources": try await resources()
+        case "resources": try await resources(mixed: false)
+        case "resources-mixed": try await resources(mixed: true)
         case "idle": try await idle()
         default: Issue.record("Unknown SILICORD_WORKLOAD")
         }
@@ -149,7 +154,37 @@ struct ReleaseWorkloads {
         try #require(!socket.hasPendingWork && fixture.time.nextSleepDelay == nil)
     }
 
-    private func resources() async throws {
+    private struct TypedFrame {
+        let name: String
+        let body: String
+        let validate: (DiscordGatewayEvent.Payload) -> UInt64?
+
+        func text(sequence: Int, body: String? = nil) -> String {
+            #"{"op":0,"s":\#(sequence),"t":"\#(name)","d":\#(body ?? self.body)}"#
+        }
+    }
+
+    private func typedGatewayDecode(_ fixtures: [TypedFrame]) throws {
+        let frames = fixtures.enumerated().map { index, fixture in
+            (fixture.text(sequence: 42 + index), fixture.validate)
+        }
+        let bytes = frames.map { String($0.0.utf8.count) }.joined(separator: "/")
+        let name = "gateway-decode-\(fixtures[0].name)-\(bytes)B"
+        for run in 0...5 {
+            try measureBatches(name, batches: run == 0 ? 16 : 256, size: 256, report: run > 0) {
+                var checksum: UInt64 = 0
+                for index in 0..<256 {
+                    let (text, validate) = frames[index % frames.count]
+                    guard case .dispatch(let dispatch) = try GatewayPayload.decode(text),
+                          let value = validate(dispatch.payload) else { throw FixtureError.missingRequest }
+                    checksum &+= value
+                }
+                return checksum
+            }
+        }
+    }
+
+    private func resources(mixed: Bool) async throws {
         try await saturateRESTQueue()
         let time = ManualRESTClock()
         let discovery = GatewayDiscoveryFixture(remaining: 1_000, endpoint: "wss://gateway.discord.gg", status: 200)
@@ -157,6 +192,7 @@ struct ReleaseWorkloads {
                                            transport: discovery.send)
         let frames = (42..<1_066).map { dispatch($0) }
         let filler = String(repeating: "x", count: 60 * 1024)
+        let mixedFrames = Self.updateFrames + Self.reactionFrames
         let start = Self.clock.now
         for cycle in 1...240 {
             weak var releasedConnection: DiscordGatewayConnection?
@@ -179,7 +215,14 @@ struct ReleaseWorkloads {
                 let initialReads = socket.reads
                 for offset in stride(from: 0, to: frames.count, by: 128) {
                     for index in offset..<(offset + 128) {
-                        if cycle.isMultiple(of: 40) {
+                        if mixed, index % 8 < mixedFrames.count {
+                            let fixture = mixedFrames[index % 8]
+                            // Periodically put a large, structured update in the retained buffer.
+                            let body = cycle.isMultiple(of: 40) && index % 8 == 1
+                                ? #"{"id":"1170000000000000000","channel_id":"22","embeds":[{"description":"\#(filler)"}]}"#
+                                : nil
+                            socket.inject(fixture.text(sequence: 42 + index, body: body))
+                        } else if cycle.isMultiple(of: 40) {
                             socket.inject(#"{"op":0,"s":\#(42 + index),"t":"FUTURE_EVENT","d":"\#(filler)"}"#)
                         } else {
                             socket.inject(frames[index])
@@ -187,7 +230,7 @@ struct ReleaseWorkloads {
                     }
                     try await eventually { socket.reads == initialReads + offset + 128 }
                 }
-                let drained = try await drainNewest(events, lastSequence: 1_065)
+                let drained = try await drainNewest(events, lastSequence: 1_065, typed: mixed ? mixedFrames : [])
                 try #require(drained == 769) // 1,025 published minus the newest 256.
 
                 let consumer = Task {
@@ -210,11 +253,11 @@ struct ReleaseWorkloads {
             try #require(releasedConnection == nil && releasedSocket == nil)
             time.advance(by: .seconds(5))
             if cycle.isMultiple(of: 40) {
-                print("resources cycle=\(cycle) rssMiB=\(Self.residentMiB()) peakRSSMiB=\(Self.peakMiB())")
+                print("resources mixed=\(mixed) cycle=\(cycle) rssMiB=\(Self.residentMiB()) peakRSSMiB=\(Self.peakMiB())")
             }
         }
         try #require(discovery.calls == 240)
-        print("resources lifecycles=240 dispatches=246000 drops=184560 seconds=\(Self.seconds(start.duration(to: Self.clock.now)))")
+        print("resources mixed=\(mixed) lifecycles=240 dispatches=246000 drops=184560 seconds=\(Self.seconds(start.duration(to: Self.clock.now)))")
     }
 
     private func soakGateway() async throws {
@@ -250,15 +293,24 @@ struct ReleaseWorkloads {
     }
 
     private func drainNewest(
-        _ events: AsyncThrowingStream<DiscordGatewayEvent, any Error>, lastSequence: Int64
+        _ events: AsyncThrowingStream<DiscordGatewayEvent, any Error>, lastSequence: Int64, typed: [TypedFrame]
     ) async throws -> UInt64 {
         var iterator = events.makeAsyncIterator()
-        let first = try #require(try await iterator.next())
-        for sequence in (lastSequence - 254)...lastSequence {
-            try #require(try await iterator.next()?.sequence == sequence)
+        var previous: DiscordGatewayEvent?
+        var drops: UInt64 = 0
+        for sequence in (lastSequence - 255)...lastSequence {
+            let event = try #require(try await iterator.next())
+            try #require(event.sequence == sequence && event.sessionIndex == 1)
+            let index = Int(sequence - 42) % 8
+            if index < typed.count {
+                try #require(typed[index].validate(event.payload) != nil)
+            } else {
+                guard case .unknown(.some) = event.payload else { throw FixtureError.missingRequest }
+            }
+            drops += event.droppedEvents(since: previous)
+            previous = event
         }
-        try #require(first.sequence == lastSequence - 255)
-        return first.droppedEvents(since: nil)
+        return drops
     }
 
     private func saturateRESTQueue() async throws {
@@ -341,6 +393,64 @@ struct ReleaseWorkloads {
         let size = Int32(MemoryLayout<proc_taskinfo>.size)
         precondition(proc_pidinfo(getpid(), PROC_PIDTASKINFO, 0, &info, size) == size)
         return Double(info.pti_resident_size) / 1_048_576
+    }
+
+
+    private static var updateFrames: [TypedFrame] {
+        [
+            TypedFrame(name: "MESSAGE_UPDATE", body: """
+            {"id":"1170000000000000000","channel_id":"22","guild_id":"33",
+             "content":"Edited text","edited_timestamp":"2025-04-12T12:00:00.123456+00:00",
+             "flags":4,"mentions":[],"mention_roles":[],"attachments":[]}
+            """, validate: {
+                guard case .messageUpdate(let event) = $0, case .value = event.editedTimestamp else { return nil }
+                return UInt64(event.content?.utf8.count ?? 0)
+            }),
+            TypedFrame(name: "MESSAGE_UPDATE", body: """
+            {"id":"1170000000000000000","channel_id":"22",
+             "embeds":[{"type":"rich","description":"New preview","color":12544424,
+                        "fields":[{"name":"One","value":"First"},{"name":"Two","value":"Second","inline":true}]}],
+             "components":[{"type":1,"components":[{"type":2,"style":1,"label":"Open","custom_id":"open"}]}]}
+            """, validate: {
+                guard case .messageUpdate(let event) = $0,
+                      case .string(let description) = event.embeds?.first?.fields["description"] else { return nil }
+                return UInt64(description.utf8.count)
+            }),
+        ]
+    }
+
+    private static var reactionFrames: [TypedFrame] {
+        [
+            TypedFrame(name: "MESSAGE_REACTION_ADD", body: """
+            {"user_id":"44","channel_id":"22","message_id":"1170000000000000000","guild_id":"33",
+             "member":{"user":{"id":"44","username":"fixture","discriminator":"0"},
+                       "roles":["55","66"],"joined_at":"2025-04-12T12:00:00.123456+00:00","flags":0,"deaf":false,"mute":false},
+             "emoji":{"id":"77","name":"burst_emoji","animated":true},"burst":true,"message_author_id":"88",
+             "burst_colors":["#112233","#aabbcc"],"type":1}
+            """, validate: {
+                guard case .messageReactionAdd(let add) = $0, add.burst, add.type == 1 else { return nil }
+                return add.member?.user?.id.rawValue
+            }),
+            TypedFrame(name: "MESSAGE_REACTION_REMOVE", body: """
+            {"user_id":"44","channel_id":"22","message_id":"1170000000000000000",
+             "emoji":{"id":"77","name":null},"burst":false,"type":0}
+            """, validate: {
+                guard case .messageReactionRemove(let remove) = $0, remove.emoji.name == nil else { return nil }
+                return remove.emoji.id?.rawValue
+            }),
+            TypedFrame(name: "MESSAGE_REACTION_REMOVE_ALL", body: """
+            {"channel_id":"22","message_id":"1170000000000000000","guild_id":"33"}
+            """, validate: {
+                guard case .messageReactionRemoveAll(let remove) = $0 else { return nil }
+                return remove.messageID.rawValue
+            }),
+            TypedFrame(name: "MESSAGE_REACTION_REMOVE_EMOJI", body: """
+            {"channel_id":"22","message_id":"1170000000000000000","guild_id":"33","emoji":{"id":null,"name":"🔥"}}
+            """, validate: {
+                guard case .messageReactionRemoveEmoji(let remove) = $0, remove.emoji.name == "🔥" else { return nil }
+                return remove.messageID.rawValue
+            }),
+        ]
     }
 
     private static let message = """

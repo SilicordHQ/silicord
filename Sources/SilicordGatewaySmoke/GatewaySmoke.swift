@@ -9,17 +9,17 @@ struct GatewaySmoke {
         if CommandLine.arguments.dropFirst().elementsEqual(["--live", "--round-trip"]) {
             do {
                 try await withShutdownSignals { try await MessageRoundTrip.run() }
-                print("Discord message round trip passed: READY, create, MESSAGE_CREATE, fetch, and deletion verified.")
+                print("Discord integration round trip completed. See verified and skipped operations above.")
             } catch let error as SmokeConfiguration.Error {
                 fail(error.message)
             } catch let error as MessageRoundTrip.Failure {
                 fail(error.message)
             } catch let error as DiscordAPIError {
-                fail("Discord rejected a message round-trip request (HTTP \(error.statusCode)).")
+                fail("Discord rejected an integration request: \(error.description)")
             } catch is CancellationError {
-                fail("The message round trip was cancelled.")
+                fail("The integration round trip was cancelled.")
             } catch {
-                fail("The message round trip failed.")
+                fail("The integration round trip failed.")
             }
             return
         }

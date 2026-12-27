@@ -9,7 +9,7 @@ public struct DiscordGatewayIntents: OptionSet, Sendable {
     /// Creates a set without discarding unknown bits.
     public init(rawValue: UInt64) { self.rawValue = rawValue }
 
-    /// Guild, role, channel, and thread lifecycle events.
+    /// Guild, role, channel, and thread lifecycle events, and guild channel pin updates.
     public static let guilds = Self(rawValue: 1 << 0)
     /// Guild member events. Privileged.
     public static let guildMembers = Self(rawValue: 1 << 1)
@@ -27,7 +27,7 @@ public struct DiscordGatewayIntents: OptionSet, Sendable {
     public static let guildVoiceStates = Self(rawValue: 1 << 7)
     /// Guild presence events. Privileged.
     public static let guildPresences = Self(rawValue: 1 << 8)
-    /// Guild message lifecycle and channel pin events.
+    /// Guild message lifecycle events.
     public static let guildMessages = Self(rawValue: 1 << 9)
     /// Guild message reaction events.
     public static let guildMessageReactions = Self(rawValue: 1 << 10)

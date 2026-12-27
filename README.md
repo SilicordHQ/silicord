@@ -107,8 +107,9 @@ not its session ID or resume URL. `RESUMED` marks the end of replay.
 context and mentioned user IDs. Typed dispatches also cover `MESSAGE_UPDATE`,
 `MESSAGE_DELETE`, `MESSAGE_DELETE_BULK`, all four `MESSAGE_REACTION_*` events,
 `CHANNEL_PINS_UPDATE`, and `GUILD_EMOJIS_UPDATE`. Request the guild or direct
-message and reaction intents as appropriate, and `.guildExpressions` for
-guild emoji changes.
+message and reaction intents as appropriate, `.guilds` for guild channel pin
+updates, and `.guildExpressions` for guild emoji changes. Direct-message pin
+updates use `.directMessages`.
 
 `MESSAGE_UPDATE` provides a partial message, not a complete `DiscordMessage`.
 Only the message and channel IDs are required. Omitted fields are distinct
@@ -175,17 +176,27 @@ against the REST identity and test guild, waits for two heartbeat acknowledgment
 and shuts down. It has a 120-second deadline, never reconnects or touches messages,
 and prints neither credentials nor payloads.
 
-To run the **write-enabled message round trip** in the dedicated test channel,
-run `swift run silicord-gateway-smoke --live --round-trip` with the same `.env`.
-The bot needs permission to view the channel, send messages, and read message
-history. The test opens one socket with `.guildMessages` and no privileged
-intents, waits for READY, posts one uniquely marked message with mentions
-suppressed, verifies the Gateway event and REST fetch, then deletes the message.
-Verification has a 45-second deadline and cleanup has a separate 12-second
-deadline. On failure or cancellation it attempts cleanup using the verified ID,
-or looks for an exact author, channel, and marker match in recent history if
-the create response was lost. It reports unconfirmed cleanup explicitly. Forced
-process termination can interrupt cleanup.
+To run the **write-enabled integration** in the dedicated test guild and text
+channel, run `swift run silicord-gateway-smoke --live --round-trip` with the
+same `.env`. Do not run it concurrently with another client for the test bot.
+Before writes, the test checks the REST bot and application against Gateway
+READY and checks that the configured text channel belongs to the test guild.
+It opens one socket with guild, message, reaction, and expression intents,
+with no privileged intents.
+
+The test creates three uniquely marked messages with mentions suppressed. It
+checks history, editing, Unicode reactions and reacting users, two pages of pins,
+and single and bulk deletion against the corresponding typed events. It also
+exercises list, create, fetch, rename, and delete for a temporary guild emoji
+and a temporary application emoji, checking guild emoji events. The test
+prints explicit skips for Discord permission or capacity denials on optional
+operations. It does not modify permissions or existing messages or emojis.
+
+Verification has a 90-second deadline, and cleanup has a separate 20-second
+deadline. Cleanup uses tracked IDs or an exact, unique match within the
+verified scope if a create response was lost. It checks for pin notices
+authored by the bot that reference this run's messages, and reports any
+unconfirmed cleanup. Forced process termination can interrupt cleanup.
 
 ## License
 

@@ -26,8 +26,10 @@ place in the stream. Rebuild any state that depended on missing data.
 
 Switch on ``DiscordGatewayEvent/payload`` to handle message creation, update,
 single and bulk deletion, reaction addition and removal, pin changes, and
-guild emoji list changes. Use the guild or direct message and reaction intents,
-as appropriate, and `.guildExpressions` for guild emoji updates.
+guild emoji list changes. Use the guild or direct message and reaction intents
+as appropriate, `.guilds` for guild channel pin updates, and
+`.guildExpressions` for guild emoji updates. Direct-message pin updates use
+`.directMessages`.
 
 A ``DiscordGatewayMessageUpdate`` is partial. Apart from the message and channel
 IDs, a field can be missing. The nullable edit timestamp and referenced message
