@@ -6,3 +6,4 @@
 - Establish offline Swift Testing, project policies, and MIT licensing.
 - Add distinct Snowflake types for user, guild, channel, message, application, and role IDs, with decimal string coding and creation timestamps.
 - Add an authenticated Discord v10 REST client with typed routes, JSON bodies and responses, structured API errors, and coordinated rate limits.
+- Add typed user, channel, and message operations, safe defaults for message mentions, and an opt-in read-only REST smoke test.

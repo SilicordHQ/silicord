@@ -84,6 +84,8 @@ public enum SnowflakeKind {
     public enum Application {}
     /// The kind of a role identifier.
     public enum Role {}
+    /// The kind of a webhook identifier.
+    public enum Webhook {}
 }
 
 /// A Discord user identifier.
@@ -98,3 +100,6 @@ public typealias MessageID = Snowflake<SnowflakeKind.Message>
 public typealias ApplicationID = Snowflake<SnowflakeKind.Application>
 /// A Discord role identifier.
 public typealias RoleID = Snowflake<SnowflakeKind.Role>
+
+/// A Discord webhook identifier.
+public typealias WebhookID = Snowflake<SnowflakeKind.Webhook>

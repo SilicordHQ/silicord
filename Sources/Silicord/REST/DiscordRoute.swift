@@ -50,8 +50,8 @@ public struct DiscordRoute: Sendable {
         var template: [TemplateSegment] = []
         var major: [String] = []
         var encoded: [String] = []
-        let unreserved = CharacterSet(
-            charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~"
+        let pathCharacters = CharacterSet(
+            charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~@"
         )
 
         for segment in path {
@@ -72,7 +72,7 @@ public struct DiscordRoute: Sendable {
             guard !value.isEmpty, value != ".", value != "..",
                   !value.utf8.contains(0x2f), !value.utf8.contains(0x5c),
                   value.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }),
-                  let component = value.addingPercentEncoding(withAllowedCharacters: unreserved) else {
+                  let component = value.addingPercentEncoding(withAllowedCharacters: pathCharacters) else {
                 throw DiscordRESTError.invalidRoute
             }
             encoded.append(component)
