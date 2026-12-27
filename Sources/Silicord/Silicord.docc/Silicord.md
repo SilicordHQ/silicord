@@ -100,6 +100,44 @@ Application emoji updates accept only a name. Guild emoji operations share
 one in-flight slot and cooldown per guild because Discord's quota headers for
 these routes may be inaccurate.
 
+### Managing application commands
+
+Call ``DiscordRESTClient/applicationCommands(for:)`` with the application's ID,
+not the bot user's ID. Use ``DiscordApplicationCommandScope`` to select global
+or guild registration. Guild commands are available immediately in their guild;
+Discord refreshes global commands as they propagate.
+
+A ``DiscordApplicationCommandDefinition`` describes a slash, user, or message
+command. A slash command has either a list of arguments or a list of subcommands
+and groups. Only string, integer, and number arguments can have choices or
+autocomplete. This API configures autocomplete but does not receive interactions.
+Use ``DiscordApplicationCommandPatch`` to edit an existing command by ID. Omitted
+fields stay unchanged, null clears nullable fields, and supplied arrays and
+dictionaries replace the existing values. Only global writes send installation
+types or invocation contexts. Use ``DiscordPermissionBits`` to preserve decimal
+permission values without narrowing them to a machine integer.
+
+An ``DiscordApplicationCommand`` is a server record, not a writable definition.
+It retains numeric command and option types even when their corresponding kinds
+are unknown. List operations request full localization dictionaries by default.
+
+``DiscordApplicationCommandREST/bulkOverwrite(in:with:)`` replaces the entire
+selected scope, including command types not present in the replacement list.
+An empty list deletes every command in that scope. Prefer upsert for individual
+definitions and edit for ID-targeted changes. Renaming or deleting a command can
+remove its permission overrides. Silicord can read guild overrides; editing them
+requires an authorized user Bearer token and is outside the bot REST API here.
+No requests to deploy or reconcile commands run on Gateway startup or Resume.
+
+Writes check Discord's Unicode name rules, text lengths, localization keys and
+collisions, option shape and order, and value bounds before sending. Text lengths
+are measured in Unicode scalars. The aggregate size check counts the longest
+translation per field and string choice values. Discord determines any contribution
+of numeric choices to the character budget, eligibility under app installation
+settings, remaining creation quota, and validity against fields left unchanged by a
+patch. Attachment filters check filenames, not file contents.
+See [Discord's command reference](https://docs.discord.com/developers/interactions/application-commands).
+
 ## Topics
 
 ### Clients and events
@@ -148,3 +186,15 @@ these routes may be inaccurate.
 - ``DiscordEmojiImage``
 - ``DiscordGuildEmojiRoles``
 - ``DiscordEmojiRequestError``
+
+### Application commands
+
+- ``ApplicationCommandID``
+- ``DiscordApplicationCommandREST``
+- ``DiscordApplicationCommandScope``
+- ``DiscordApplicationCommandDefinition``
+- ``DiscordCommandArgument``
+- ``DiscordApplicationCommandPatch``
+- ``DiscordApplicationCommand``
+- ``DiscordApplicationCommandPermissions``
+- ``DiscordApplicationCommandValidationError``

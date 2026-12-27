@@ -86,6 +86,10 @@ public enum SnowflakeKind {
     public enum Emoji {}
     /// The kind of an application identifier.
     public enum Application {}
+    /// The kind of an application command identifier.
+    public enum ApplicationCommand {}
+    /// The kind of an application command version.
+    public enum ApplicationCommandVersion {}
     /// The kind of a role identifier.
     public enum Role {}
     /// The kind of a webhook identifier.
@@ -106,6 +110,10 @@ public typealias AttachmentID = Snowflake<SnowflakeKind.Attachment>
 public typealias EmojiID = Snowflake<SnowflakeKind.Emoji>
 /// A Discord application identifier.
 public typealias ApplicationID = Snowflake<SnowflakeKind.Application>
+/// A Discord application command identifier.
+public typealias ApplicationCommandID = Snowflake<SnowflakeKind.ApplicationCommand>
+/// A Discord application command revision, not the command's identifier.
+public typealias ApplicationCommandVersion = Snowflake<SnowflakeKind.ApplicationCommandVersion>
 /// A Discord role identifier.
 public typealias RoleID = Snowflake<SnowflakeKind.Role>
 

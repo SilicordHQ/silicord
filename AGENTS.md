@@ -29,7 +29,8 @@
 ## Documentation
 
 - Write concise, natural technical English. Do not use em dashes, AI-style filler, marketing, exaggerated claims, redundant headings, or repetitive conclusions.
-- Document public APIs with DocC. Comment on non-obvious invariants, protocol requirements, safety, and concurrency decisions, not what the code already says. Keep the README, changelog, examples, and contribution guidance accurate as they develop.
+- Make code self-explanatory through naming, structure, and types. Do not use comments that restate implementation, decorative separators, or commented-out code. Retain concise comments only for non-obvious protocol requirements, concurrency invariants, security constraints, safety requirements, and justified workarounds. Retain meaningful public API DocC documentation.
+- Apply this commenting policy to new and modified code without unrelated repository-wide cleanup. Keep the README, changelog, examples, and contribution guidance accurate as they develop.
 - When needed, build the documentation site in a separate `silicord-website` repository with Astro Starlight and deploy it manually through Netlify. Do not start it prematurely.
 
 ## Codex workflow

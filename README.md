@@ -94,6 +94,28 @@ top-level channel, guild, and webhook IDs as `.majorParameter`. Use `send` for
 raw or empty responses and `decode` for JSON. Non-successful HTTP responses
 throw `DiscordAPIError`.
 
+### Application commands
+
+Use `rest.applicationCommands(for: applicationID)` to manage slash, user,
+and message commands. Supply the application's ID, not the bot user's ID.
+For example, to register a slash command in a test guild:
+
+```swift
+let commands = rest.applicationCommands(for: applicationID)
+let definition = DiscordApplicationCommandDefinition(
+    .chatInput(description: .init("Show the bot's status")),
+    name: .init("status")
+)
+let registered = try await commands.upsert(definition, in: .guild(guildID))
+```
+
+Use `.global` for global registration. Global updates may take time to
+reach users. `bulkOverwrite(in:with:)` replaces the entire selected scope,
+including other command types; passing an empty array deletes every
+command in that scope. Guild permission overrides can be read, not
+written, with bot authentication. Starting the Gateway does not deploy
+commands, and this API does not dispatch or respond to interactions.
+
 ## Gateway
 
 Use `DiscordGatewayIntents` to request only the

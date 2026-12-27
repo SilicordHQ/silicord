@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Define slash, user, and message commands with typed options, subcommands, choices, autocomplete configuration, localization, and attachment filters.
+- List, fetch, upsert, edit, delete, and explicitly overwrite global and guild application commands. Read guild command permissions using bot authentication.
+
 ## v0.2.0
 
 - List channel messages with typed before, after, and around cursors.
