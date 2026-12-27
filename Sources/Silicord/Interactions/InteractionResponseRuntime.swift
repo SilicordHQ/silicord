@@ -1,6 +1,9 @@
 import Foundation
 
-struct InteractionResponseReference: Sendable {
+let interactionAcknowledgmentBudget = Duration.milliseconds(2_250)
+
+struct InteractionResponseReference: Equatable, Sendable {
+    private let generation = UUID()
     let key: InteractionResponseKey
     let acknowledgmentDeadline: RESTClock.Instant
     let expiresAt: RESTClock.Instant
@@ -11,8 +14,8 @@ struct InteractionResponseReference: Sendable {
         // Allow modest wall-clock skew; it can only shorten a receipt-based budget.
         let age = max(0, clock.wallNow().timeIntervalSince(key.interactionID.creationDate) - 0.25)
         acknowledgmentDeadline = min(
-            receivedAt.advanced(by: .milliseconds(2_250)),
-            now.advanced(by: .seconds(max(0, 2.25 - age)))
+            receivedAt.advanced(by: interactionAcknowledgmentBudget),
+            now.advanced(by: max(.zero, interactionAcknowledgmentBudget - .seconds(age)))
         )
         expiresAt = min(
             receivedAt.advanced(by: .milliseconds(899_500)),
@@ -30,6 +33,32 @@ enum InteractionResponseCapability: Sendable {
 actor InteractionResponseRuntime: CustomReflectable {
     enum InitialResponse: Equatable {
         case reply, deferReply, autocomplete
+    }
+
+    enum ReservationError: Error {
+        case duplicate
+    }
+
+    enum Status {
+        case unsent, deferred, acknowledged, unconfirmed, unavailable
+    }
+
+    enum OperationKind {
+        case commands, priority, webhook
+    }
+
+    struct OperationBudget {
+        let commands: Int
+        let priority: Int
+        let webhook: Int
+
+        subscript(kind: OperationKind) -> Int {
+            switch kind {
+            case .commands: commands
+            case .priority: priority
+            case .webhook: webhook
+            }
+        }
     }
 
     private enum Kind {
@@ -59,6 +88,9 @@ actor InteractionResponseRuntime: CustomReflectable {
         let reference: InteractionResponseReference
         let kind: Kind
         let credential: InteractionCredential
+        let transient: Bool
+        let callbackLane: OperationKind
+        var skipDeferredFallback = false
         var acknowledgment = Acknowledgment.unsent
         var original = Original.notCompleted
         var mutatingOriginal = false
@@ -67,7 +99,8 @@ actor InteractionResponseRuntime: CustomReflectable {
     }
 
     private struct ActiveOperation {
-        let key: InteractionResponseKey
+        let reference: InteractionResponseReference
+        let kind: OperationKind
         let task: Task<InteractionHTTPResult, Never>
     }
 
@@ -75,6 +108,9 @@ actor InteractionResponseRuntime: CustomReflectable {
     private let transport: InteractionHTTPTransport
     private let capacity: Int
     private let maximumOperations: Int
+    private let operationBudget: OperationBudget?
+    private let transientCapacity: Int
+    private var transientCount = 0
     private var entries: [InteractionResponseKey: Entry] = [:]
     private var operations: [UUID: ActiveOperation] = [:]
     private var cleanupTask: Task<Void, Never>?
@@ -83,13 +119,15 @@ actor InteractionResponseRuntime: CustomReflectable {
 
     init(
         clock: RESTClock = RESTClock(), transport: InteractionHTTPTransport? = nil, capacity: Int = 4_096,
-        maximumOperations: Int = 128
+        maximumOperations: Int = 128, transientCapacity: Int = 0, operationBudget: OperationBudget? = nil
     ) {
         precondition(capacity > 0 && maximumOperations > 0)
         self.clock = clock
         self.transport = transport ?? .live(clock: clock)
         self.capacity = capacity
         self.maximumOperations = maximumOperations
+        self.transientCapacity = transientCapacity
+        self.operationBudget = operationBudget
     }
 
     deinit {
@@ -100,38 +138,67 @@ actor InteractionResponseRuntime: CustomReflectable {
     nonisolated var customMirror: Mirror { Mirror(self, children: [:], displayStyle: .class) }
 
     func capability(for receipt: GatewayInteractionReceipt) throws -> InteractionResponseCapability {
-        guard !closed else { throw DiscordInteractionResponseError.unavailable }
-        let metadata: DiscordInteractionMetadata
-        let kind: Kind
-        switch receipt.observation {
-        case .slashCommand(let command):
-            metadata = command.interaction
-            kind = .command(userInstallOnly: Self.isUserInstallOnly(metadata))
-        case .userCommand(let command):
-            metadata = command.interaction
-            kind = .command(userInstallOnly: Self.isUserInstallOnly(metadata))
-        case .messageCommand(let command):
-            metadata = command.interaction
-            kind = .command(userInstallOnly: Self.isUserInstallOnly(metadata))
-        case .autocomplete(let invocation):
-            metadata = invocation.interaction
-            kind = .autocomplete(invocation.focusedOption.kind)
-        case .malformed, .unsupported:
-            throw DiscordInteractionResponseError.unavailable
-        }
-        let key = InteractionResponseKey(applicationID: metadata.applicationID, interactionID: metadata.id)
+        guard let identity = receipt.identity else { throw DiscordInteractionResponseError.unavailable }
+        let key = InteractionResponseKey(applicationID: identity.metadata.applicationID, interactionID: identity.metadata.id)
         if let existing = entries[key] { return capability(existing) }
-
         let reference = InteractionResponseReference(key, receivedAt: receipt.receivedAt, clock: clock)
+        return try reserve(receipt, reference: reference, transient: false, priority: false)
+    }
+
+    /// Unlike capability lookup, dispatch never hands an existing identity to another handler.
+    func reserve(
+        _ receipt: GatewayInteractionReceipt, reference: InteractionResponseReference, transient: Bool, priority: Bool
+    ) throws -> InteractionResponseCapability {
+        try Task.checkCancellation()
+        guard !closed, let identity = receipt.identity else { throw DiscordInteractionResponseError.unavailable }
+        let key = reference.key
+        guard entries[key] == nil else { throw ReservationError.duplicate }
         let now = clock.now()
         guard reference.expiresAt > now else { throw DiscordInteractionResponseError.tokenExpired }
         guard reference.acknowledgmentDeadline > now else { throw DiscordInteractionResponseError.acknowledgmentDeadlineExceeded }
-        guard entries.count < capacity else { throw DiscordInteractionResponseError.overloaded }
-        let credential = try InteractionCredential(receipt.token, applicationID: key.applicationID)
-        let entry = Entry(reference: reference, kind: kind, credential: credential)
+        guard transient ? transientCount < transientCapacity : entries.count - transientCount < capacity else {
+            throw DiscordInteractionResponseError.overloaded
+        }
+        guard let token = receipt.takeToken() else { throw DiscordInteractionResponseError.invalidCredential }
+        let credential = try InteractionCredential(token, applicationID: key.applicationID)
+        let kind: Kind
+        if case .autocomplete(let invocation) = receipt.observation {
+            kind = .autocomplete(invocation.focusedOption.kind)
+        } else {
+            kind = .command(userInstallOnly: Self.isUserInstallOnly(identity.metadata))
+        }
+        let entry = Entry(
+            reference: reference, kind: kind, credential: credential, transient: transient,
+            callbackLane: priority ? .priority : .commands
+        )
         entries[key] = entry
+        if transient { transientCount += 1 }
         scheduleCleanup(at: reference.acknowledgmentDeadline)
         return capability(entry)
+    }
+
+    func status(_ reference: InteractionResponseReference) -> Status {
+        guard let entry = entries[reference.key], entry.reference == reference else { return .unavailable }
+        switch entry.acknowledgment {
+        case .unsent: return .unsent
+        case .inFlight, .outcomeUnknown: return .unconfirmed
+        case .terminal: return .unavailable
+        case .acknowledged:
+            return entry.kind.isCommand && entry.original == .notCompleted && !entry.skipDeferredFallback
+                ? .deferred : .acknowledged
+        }
+    }
+
+    func finish(_ reference: InteractionResponseReference, discard: Bool = false) async {
+        guard let entry = entries[reference.key], entry.reference == reference else { return }
+        if !discard, !entry.transient {
+            switch entry.acknowledgment {
+            case .acknowledged, .outcomeUnknown: return
+            default: break
+            }
+        }
+        remove(entry)
+        await retire(entry.credential)
     }
 
     func acknowledge(
@@ -157,7 +224,7 @@ actor InteractionResponseRuntime: CustomReflectable {
         let result = await send(
             .callback(withMessage: kind == .reply), entry: entry, body: body, deadline: reference.acknowledgmentDeadline
         )
-        if var current = entries[key] {
+        if var current = entries[key], current.reference == reference {
             switch result {
             case .accepted:
                 current.acknowledgment = .acknowledged
@@ -184,7 +251,8 @@ actor InteractionResponseRuntime: CustomReflectable {
     }
 
     func webhook(
-        _ reference: InteractionResponseReference, route: InteractionRoute, body: DiscordRequestBody? = nil, hasText: Bool = false
+        _ reference: InteractionResponseReference, route: InteractionRoute, body: DiscordRequestBody? = nil,
+        hasText: Bool = false, onlyIfDeferred: Bool = false
     ) async throws -> InteractionHTTPSuccess {
         try Task.checkCancellation()
         let key = reference.key
@@ -198,6 +266,10 @@ actor InteractionResponseRuntime: CustomReflectable {
         case .outcomeUnknown(let error), .terminal(let error): throw error
         case .unsent: throw DiscordInteractionResponseError.notAcknowledged
         case .inFlight: throw DiscordInteractionResponseError.acknowledgmentInFlight
+        }
+
+        if onlyIfDeferred, entry.original != .notCompleted || entry.skipDeferredFallback {
+            throw DiscordInteractionResponseError.alreadyAcknowledged
         }
 
         switch route {
@@ -220,7 +292,7 @@ actor InteractionResponseRuntime: CustomReflectable {
         entries[key] = entry
 
         let result = await send(route, entry: entry, body: body, deadline: reference.expiresAt)
-        if var current = entries[key] {
+        if var current = entries[key], current.reference == reference {
             switch route {
             case .createFollowUp:
                 if userInstallOnly, !result.mayHaveTakenEffect { current.followUpSlots -= 1 }
@@ -231,6 +303,7 @@ actor InteractionResponseRuntime: CustomReflectable {
                 }
             case .original(.edit), .original(.delete):
                 current.mutatingOriginal = false
+                if result.mayHaveTakenEffect { current.skipDeferredFallback = true }
                 // A successful PATCH completes the defer even if the message body could not be read.
                 if route == .original(.edit), case .accepted = result { current.original = .completed }
             default:
@@ -245,15 +318,18 @@ actor InteractionResponseRuntime: CustomReflectable {
     func shutdown() async {
         if !closed {
             closed = true
-            cleanupTask?.cancel()
+            let cleanup = cleanupTask
+            cleanup?.cancel()
             cleanupTask = nil
             cleanupDeadline = nil
             let credentials = entries.values.map(\.credential)
             entries.removeAll()
+            transientCount = 0
             for credential in credentials { credential.invalidate() }
             for operation in operations.values { operation.task.cancel() }
             transport.shutdown()
             await transport.limiter.retire(majors: Set(credentials.map(\.major)))
+            await cleanup?.value
         }
         for operation in operations.values {
             _ = await operation.task.value
@@ -271,7 +347,7 @@ actor InteractionResponseRuntime: CustomReflectable {
     private func activeEntry(_ reference: InteractionResponseReference) throws -> Entry {
         guard !closed else { throw DiscordInteractionResponseError.unavailable }
         guard reference.expiresAt > clock.now() else { throw DiscordInteractionResponseError.tokenExpired }
-        guard let entry = entries[reference.key] else { throw DiscordInteractionResponseError.unavailable }
+        guard let entry = entries[reference.key], entry.reference == reference else { throw DiscordInteractionResponseError.unavailable }
         if case .terminal(let error) = entry.acknowledgment { throw error }
         return entry
     }
@@ -281,6 +357,11 @@ actor InteractionResponseRuntime: CustomReflectable {
     ) async -> InteractionHTTPResult {
         guard !Task.isCancelled else { return .notSent(.cancelled) }
         guard operations.count < maximumOperations else { return .notSent(.failed(.overloaded)) }
+        let operationKind = route.isCallback ? entry.callbackLane : .webhook
+        if let operationBudget {
+            let occupied = operations.values.count { $0.kind == operationKind }
+            guard occupied < operationBudget[operationKind] else { return .notSent(.failed(.overloaded)) }
+        }
         let key = entry.reference.key
         let credential = entry.credential
         let id = UUID()
@@ -288,7 +369,7 @@ actor InteractionResponseRuntime: CustomReflectable {
         let task = Task { [transport] in
             await transport.send(route, for: key, credential: credential, body: body, deadline: deadline)
         }
-        operations[id] = ActiveOperation(key: key, task: task)
+        operations[id] = ActiveOperation(reference: entry.reference, kind: operationKind, task: task)
         let result = await withTaskCancellationHandler {
             await task.value
         } onCancel: {
@@ -308,8 +389,15 @@ actor InteractionResponseRuntime: CustomReflectable {
         entry.acknowledgment = .terminal(reason)
         entries[key] = entry
         entry.credential.invalidate()
-        for operation in operations.values where operation.key == key { operation.task.cancel() }
+        for operation in operations.values where operation.reference == entry.reference { operation.task.cancel() }
         return entry.credential
+    }
+
+    private func remove(_ entry: Entry) {
+        entries.removeValue(forKey: entry.reference.key)
+        if entry.transient { transientCount -= 1 }
+        entry.credential.invalidate()
+        for operation in operations.values where operation.reference == entry.reference { operation.task.cancel() }
     }
 
     private func retire(_ credential: InteractionCredential) async {
@@ -340,10 +428,8 @@ actor InteractionResponseRuntime: CustomReflectable {
         for (key, entry) in entries {
             let reference = entry.reference
             if reference.expiresAt <= now {
-                entries.removeValue(forKey: key)
-                entry.credential.invalidate()
+                remove(entry)
                 retired.insert(entry.credential.major)
-                for operation in operations.values where operation.key == key { operation.task.cancel() }
             } else {
                 var candidate = reference.expiresAt
                 if case .unsent = entry.acknowledgment {

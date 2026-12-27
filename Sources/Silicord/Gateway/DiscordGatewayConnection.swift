@@ -28,7 +28,8 @@ public enum DiscordGatewayError: Error, Equatable, Sendable {
 public actor DiscordGatewayConnection: CustomReflectable {
     private let lifecycle: GatewayLifecycle
     private var used = false
-    private var task: Task<Void, Never>?
+    private var task: Task<DiscordGatewayError?, Never>?
+    private var interactionIngress: GatewayInteractionIngress?
 
     init(lifecycle: GatewayLifecycle) {
         self.lifecycle = lifecycle
@@ -57,20 +58,34 @@ public actor DiscordGatewayConnection: CustomReflectable {
         return (try start(probe: probe), acks)
     }
 
-    private func start(probe: AsyncStream<Void>.Continuation?) throws -> AsyncThrowingStream<DiscordGatewayEvent, any Error> {
+    func startInteractions(ingress: GatewayInteractionIngress) throws -> (
+        events: AsyncThrowingStream<DiscordGatewayEvent, any Error>, terminal: AsyncThrowingStream<Void, any Error>
+    ) {
+        let (terminal, completion) = AsyncThrowingStream<Void, any Error>.makeStream()
+        let events = try start(probe: nil, ingress: ingress, completion: completion)
+        return (events, terminal)
+    }
+
+    private func start(
+        probe: AsyncStream<Void>.Continuation?, ingress: GatewayInteractionIngress? = nil,
+        completion: AsyncThrowingStream<Void, any Error>.Continuation? = nil
+    ) throws -> AsyncThrowingStream<DiscordGatewayEvent, any Error> {
         guard !used else { throw DiscordGatewayError.alreadyUsed }
         try Task.checkCancellation()
         try lifecycle.admission.acquire()
         used = true
+        interactionIngress = ingress
 
         let (stream, continuation) = AsyncThrowingStream<DiscordGatewayEvent, any Error>.makeStream(
             bufferingPolicy: .bufferingNewest(256)
         )
         task = Task { [lifecycle] in
-            let failure = await lifecycle.run(events: continuation, probe: probe)
+            let failure = await lifecycle.run(events: continuation, probe: probe, ingress: ingress)
             lifecycle.admission.release()
             continuation.finish(throwing: failure)
             probe?.finish()
+            completion?.finish(throwing: failure)
+            return failure
         }
         return stream
     }
@@ -81,10 +96,18 @@ public actor DiscordGatewayConnection: CustomReflectable {
     /// has already closed the socket, the old session may remain until Discord expires it.
     /// Safe to call before start or concurrently with another shutdown.
     public func shutdown() async {
+        _ = await stop()
+    }
+
+    func stop() async -> DiscordGatewayError? {
         used = true
-        task?.cancel()
-        await task?.value
-        task = nil
+        interactionIngress?.finish()
+        interactionIngress = nil
+        guard let task else { return nil }
+        task.cancel()
+        let failure = await task.value
+        self.task = nil
+        return failure
     }
 
     /// Reflection omits connection internals, including credentials.

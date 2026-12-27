@@ -195,6 +195,8 @@ struct GatewayAttempt {
             // A bad application body must not repeatedly poison Resume's replay cursor.
             if let receipt = dispatch.interactionReceipt {
                 interactionIngress?.offer(receipt)
+            } else if case .interactionCreate(.malformed(let summary)) = dispatch.payload {
+                interactionIngress?.malformed(summary, sequence: dispatch.sequence)
             }
             delivery.publish(dispatch)
         case .reconnect: return .reconnectRequested

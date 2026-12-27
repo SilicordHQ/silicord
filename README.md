@@ -170,30 +170,139 @@ Unsupported interaction variants and malformed interaction bodies expose only
 decodable identifiers and numeric codes, never raw JSON or response tokens.
 Observations cannot be used to obtain a responder.
 
-### Interaction response capabilities
+### Execute interactions
 
-`DiscordCommandResponder` implements immediate text replies, deferral, and
-original and follow-up message operations. Reply, defer, and follow-up creation
-can request ephemeral visibility. Edits reuse `DiscordMessageEdit` and cannot
-change visibility. Mentions are suppressed by default.
-`DiscordAutocompleteResponder` only accepts typed string, integer, number,
-or empty choices. Neither responder can be constructed by a caller. The
-production dispatcher and router will supply these capabilities in Mission 019;
-`start()` and `withEvents` still only expose observations.
+Use `withInteractions` **instead of** `start()` or `withEvents` on a Gateway
+connection that runs interaction handlers. It accepts typed low-level handlers
+or a prepared command router.
 
-Each interaction has one acknowledgment shared by all copies of a responder.
-If the outcome is unknown, do not issue another callback or blindly repeat a
-follow-up POST. A successful original lookup can show that a message exists,
-but cannot prove which callback Discord accepted. Complete a deferred original
-with `editOriginal` and nonempty text before creating follow-ups. The library
-rejects follow-ups while that edit is pending rather than using Discord's
-deprecated first-follow-up behavior.
+```swift
+try await client.withInteractions(DiscordInteractionHandlers(slash: { _, responder in
+    _ = try await responder.reply("Hello!", visibility: .ephemeral)
+}))
+```
 
-The HTTP path uses the interaction credential, never bot authorization.
-Rate-limit scheduling is separate from bot REST. Queueing, rate-limit waits,
-and transport execution share one conservative deadline for acknowledgment.
-Replay does not grant fresh time, and acknowledging does not extend the
-interaction token's lifetime.
+With the optional `observe:` closure, read other Gateway dispatches from
+`session.events` and diagnostics from `session.diagnostics`, with one consumer
+per stream. Either stream can be ignored without affecting execution.
+Diagnostics contain reason codes, IDs, and Gateway sequence numbers, not
+tokens, option values, raw payloads, or handler errors. The newest 128 are
+retained when the observer falls behind.
+
+### Route and deploy commands
+
+Build a `DiscordCommandRouter` from command definitions and typed handlers.
+Explicitly deploy, or prepare from registered IDs you already have:
+
+```swift
+let greet = DiscordApplicationCommandDefinition(
+    .chatInput(description: .init("Say hello")), name: .init("greet")
+)
+let router = try DiscordCommandRouter(applicationID: applicationID, routes: [
+    .slash(greet, handlers: [.init { _, _, responder in
+        _ = try await responder.reply("Hello!", visibility: .ephemeral)
+    }]),
+])
+
+// Deliberate deployment only. Use .global to register globally.
+let deployed = try await router.deploy(using: client.rest, in: .guild(testGuildID))
+
+// Run with that snapshot, or prepare from saved registrations or REST records.
+let prepared = try router.prepare(registrations: deployed.registrations)
+try await client.withInteractions(prepared)
+```
+
+Deploy upserts sequentially in one scope. It never deletes unrelated commands
+or replaces a whole scope. On failure, `DiscordCommandDeploymentError.completed`
+contains the previously confirmed bindings. Earlier writes are not rolled back,
+and a failed HTTP operation may have changed Discord state. Use REST to reconcile
+unconfirmed writes. Preparation can combine scopes or bind a subset of definitions.
+Startup, READY, Resume, and reconnect never fetch or deploy commands.
+
+The router checks application and registered command ID first, then command
+kind, registration scope, name, and branch path. A global command can be invoked
+in a guild. Localized names and the invocation guild do not select handlers.
+Slash routes use paths such as `[]`, `["subcommand"]`, or `["group", "subcommand"]`.
+Every invocable path needs a handler. Unknown, duplicate, unsupported, and
+mistyped arguments and missing required arguments are rejected before business
+logic runs. Autocomplete only runs the configured handler for a focused option.
+Its arguments can be incomplete; final value constraints are checked only on
+submission. Resolved resources can still be absent.
+
+### Acknowledgment, load, and shutdown
+
+Commands default to manual acknowledgment. Reply immediately, defer manually, or
+set `.deferReply(visibility: .ephemeral)` or `.deferReply(visibility: .channel)`
+on a route or low-level handler set. Automatic deferral requires a reserved
+worker and must be confirmed before the handler starts. Complete a deferred
+original with `editOriginal` and nonempty text before creating follow-ups.
+Autocomplete accepts typed choices or an empty result and never defers. Edits
+cannot change visibility, and mentions are suppressed by default.
+
+Discord allows 3 seconds for the initial callback and 15 minutes for the token.
+Silicord allows at most 2.25 seconds from monotonic frame receipt for the callback,
+and 899.5 seconds for token use. Creation time can shorten both. Queueing,
+rate-limit waits, and transport count against the callback budget. Neither a
+replay nor an acknowledgment resets these deadlines. Once a callback may have
+reached Discord, neither a handler nor a fallback can send another. An original
+lookup cannot show which callback Discord accepted. Do not blindly repeat a
+follow-up POST with an unknown outcome. See [Discord's interaction reference](https://docs.discord.com/developers/interactions/receiving-and-responding).
+
+| Limit per run | Default |
+| --- | ---: |
+| Pending commands / autocomplete / rejection responses | 32 / 8 / 8 |
+| Command / autocomplete / rejection workers | 4 / 2 / 1 |
+| Concurrent webhook operations, separate from callbacks | 8 |
+| Retained command response states | 1,024 |
+| Short-lived response states, one per worker | 7 |
+| Tracked application and interaction ID pairs | 4,096 |
+| Replay tracking window | 30 seconds |
+| Minimum callback budget remaining before a handler starts | 750 ms |
+
+Tune the limits with `DiscordInteractionConfiguration`. Reserved callback
+slots keep long-running webhook operations from occupying all local HTTP
+capacity, but callbacks still obey rate limits. Small queues favor timely
+responses over delivery. Larger queues can absorb bursts but cannot extend the
+deadline. Retained command states may fill up before token expiry, even with few
+active handlers.
+
+Invalid, overloaded, or expired invocations do not execute business logic.
+When time and bounded capacity permit, Silicord attempts an ephemeral error or
+busy reply, or empty autocomplete choices. Otherwise it reports a missed
+interaction. Malformed observations without a private receipt cannot be
+answered. Handler failure is isolated; a known defer can be completed with a
+generic error if the original is still loading. Delivery and acknowledgment are
+not guaranteed.
+
+Replay tracking survives a transient Gateway reconnect. It uses application and
+interaction ID, not Gateway sequence. Once the table is full, new identities
+are rejected rather than evicting unexpired identities. A live response state
+also prevents new execution for its identity. This is not an exactly-once
+guarantee after expiry or process restart.
+
+Cancellation, observer exit, or terminal Gateway shutdown closes admission,
+discards queued credentials, revokes capabilities, and cancels and joins
+workers. An external `shutdown()` stops the Gateway; await `withInteractions`
+for the worker join. Handlers and observers must cooperate with cancellation
+and should not leave detached work running. Shutdown latency is not bounded
+for noncooperative code. Await the initial response before returning from a
+handler. Acknowledged command responders can be used until token expiry or
+scope shutdown. Ordinary REST remains usable.
+
+### Run the slash command example
+
+Set `DISCORD_BOT_TOKEN`, `DISCORD_APPLICATION_ID`, and `DISCORD_TEST_GUILD_ID`
+in the process environment for the dedicated test bot and guild. Use Gateway
+interactions, with no Interactions Endpoint URL set.
+
+```sh
+swift run silicord-slash-bot --deploy  # Upsert the two test guild commands.
+swift run silicord-slash-bot --run     # Read registered IDs; no deployment.
+```
+
+Try `/silicord-fruit` for autocomplete and an immediate reply, and
+`/silicord-later` for an ephemeral defer and an original-message edit.
+Use Ctrl-C to shut down. The example does not load a credential file.
 
 ### Dispatch buffering and recovery
 
@@ -226,7 +335,8 @@ REST client. Do not run competing clients for the same bot.
 
 Only one unsharded Gateway connection using uncompressed JSON is supported.
 Sessions are not persisted. Compression, ETF, sharding, and voice are not
-implemented. Typed REST operations and dispatches cover only the subset
+implemented. Interaction execution is Gateway-only and does not handle
+component or modal responses. Typed REST operations and dispatches cover only the subset
 described above. REST rate-limit coordination does not span processes.
 
 ## Verification

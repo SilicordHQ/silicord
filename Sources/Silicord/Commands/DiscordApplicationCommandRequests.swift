@@ -50,7 +50,7 @@ struct CommandWrite: Encodable {
     let contexts: [DiscordCommandContext]?
     let isAgeRestricted: Bool?
 
-    init(_ definition: DiscordApplicationCommandDefinition, scope: DiscordApplicationCommandScope) throws {
+    init(_ definition: DiscordApplicationCommandDefinition, scope: DiscordApplicationCommandScope?) throws {
         let kind: DiscordApplicationCommand.Kind
         let details: DiscordCommandText?
         let arguments: DiscordCommandOptions?
@@ -112,7 +112,7 @@ struct CommandWrite: Encodable {
         nameLocalizations: DiscordCommandField<[String: String]>, description: String?,
         descriptionLocalizations: DiscordCommandField<[String: String]>, options: DiscordCommandOptions?,
         permissions: DiscordCommandField<DiscordPermissionBits>, installationTypes: [DiscordCommandInstallation]?,
-        contexts: [DiscordCommandContext]?, ageRestricted: Bool?, scope: DiscordApplicationCommandScope
+        contexts: [DiscordCommandContext]?, ageRestricted: Bool?, scope: DiscordApplicationCommandScope?
     ) throws {
         let nameRule: CommandTextRule = kind == .chatInput ? .slashName : .menuName
         let nameSize = try nameRule.measure(name, localizations: nameLocalizations.suppliedValue)
@@ -172,7 +172,7 @@ private func localizationField(_ localizations: [String: String]?) -> DiscordCom
     return .value(localizations)
 }
 
-struct CommandOptionWrite: Encodable {
+struct CommandOptionWrite: Encodable, Sendable {
     let type: Int
     let name: String
     let description: String
@@ -362,7 +362,7 @@ struct CommandOptionWrite: Encodable {
         }
     }
 
-    struct Choice: Encodable {
+    struct Choice: Encodable, Sendable {
         let name: String
         let nameLocalizations: [String: String]?
         let value: ChoiceValue
@@ -393,7 +393,7 @@ struct CommandOptionWrite: Encodable {
         }
     }
 
-    enum ChoiceValue: Encodable {
+    enum ChoiceValue: Encodable, Equatable, Sendable {
         case string(String)
         case integer(Int64)
         case number(Double)

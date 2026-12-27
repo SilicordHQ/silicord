@@ -163,13 +163,82 @@ switches. `.unsupported` and `.malformed` observations carry only safely decoded
 identifiers and type codes. No interaction goes through the raw fallback.
 Public observations have no response credentials or response methods.
 
-When configured internally, the Gateway samples a monotonic receipt time
-before decoding and tries to admit supported interactions before publishing
-their public observations. The handoff defaults to 32 pending receipts and
-rejects new arrivals when full without waiting or replacing earlier admissions.
-Public buffering, ordering, and Resume are independent of admission. Neither stream guarantees delivery
-under overload. No consumer is configured by the public API, so the Gateway
-discards private credentials without queueing them.
+### Executing and routing interactions
+
+Call `DiscordClient.withInteractions` instead of `start()` or `withEvents`.
+Pass ``DiscordInteractionHandlers`` for typed interactions or a
+``DiscordPreparedCommandRouter`` to resolve registered IDs and validate
+arguments. The optional observer receives a ``DiscordInteractionSession``
+with the ordinary Gateway stream and sanitized diagnostics. Consume either
+stream, both, or neither. The diagnostic stream retains the newest 128
+reports and does not include tokens, handler errors, or raw payloads.
+
+Define commands with ``DiscordApplicationCommandDefinition`` and connect each
+to a ``DiscordCommandRoute``. Slash commands use one ``DiscordSlashCommandRoute``
+per invocable path: the empty path, a subcommand, or a group and subcommand.
+Use canonical names in paths and autocomplete keys. Slash handlers receive
+validated ``DiscordCommandArguments``. Autocomplete receives the focused option
+and partial arguments; required arguments can be absent and final choice,
+length, and range checks apply only on submission. An unregistered focus
+does not invoke a handler. Malformed observations that never produce a
+private receipt cannot be answered.
+
+```swift
+let definition = DiscordApplicationCommandDefinition(
+    .chatInput(description: .init("Say hello")), name: .init("hello")
+)
+let router = try DiscordCommandRouter(applicationID: applicationID, routes: [
+    .slash(definition, handlers: [.init { _, _, responder in
+        _ = try await responder.reply("Hello!", visibility: .ephemeral)
+    }])
+])
+let prepared = try router.prepare(registrations: savedRegistrations)
+try await client.withInteractions(prepared)
+```
+
+Prepare a ``DiscordCommandRouter`` using existing ``DiscordCommandRegistration``
+values, or deploy it deliberately with `router.deploy(using: client.rest, in: scope)`.
+Use `.global` or `.guild(guildID)`. Deployment sequentially upserts definitions
+without deleting or bulk-overwriting commands. On failure,
+`DiscordCommandDeploymentError.completed` contains previously confirmed bindings.
+Earlier writes are not rolled back; reconcile any unconfirmed write using REST.
+Preparation can bind a subset of commands or combine multiple scopes.
+Startup, READY, Resume, and reconnect never fetch or deploy command definitions.
+
+The router checks application ID, registered command ID, registration scope,
+command kind, and canonical name and path. Invocation guild and translated
+names do not select handlers.
+
+### Admission, replay, and shutdown
+
+The private ingress timestamps frames before decoding and never waits for
+handlers or observers. Defaults are 32 pending commands, 8 autocomplete
+requests, and 8 best-effort rejection responses. Four structured workers handle
+commands, two handle autocomplete, and one attempts rejection responses.
+Up to 8 webhook operations run apart from the 7 reserved callback slots.
+Up to 1,024 command response states and 7 short-lived worker states may be
+retained. Tune these limits with ``DiscordInteractionConfiguration``.
+Larger queues can absorb bursts but cannot extend response deadlines.
+
+A handler needs at least 750 ms of remaining callback budget by default.
+Rejected invocations do not run business logic. When time and capacity permit,
+Silicord attempts an ephemeral busy or error reply, or empty autocomplete
+choices. Otherwise it reports a missed interaction. Load shedding prioritizes
+timely starts over delivery. Delivery and acknowledgments are not guaranteed.
+
+Deduplication keys on application and interaction IDs and survives reconnect.
+By default the bounded table tracks 4,096 identities for 30 seconds. New
+identities are rejected rather than evicting unexpired entries. A retained
+response state also protects its identity from new dispatch. There is no
+exactly-once guarantee after expiry or across a process restart.
+
+Cancellation, observer exit, and terminal Gateway shutdown close admission,
+discard queued credentials, cancel and join workers, and revoke responders.
+A stalled observer or transient reconnect does not stop admitted work. Handler
+errors do not terminate the scope. Call `client.shutdown()` to stop the Gateway
+and await the interaction scope for the worker join. Handlers and the observer
+must cooperate with cancellation. Noncooperative code can delay shutdown.
+Ordinary REST remains usable.
 
 ### Responding to interactions
 
@@ -184,8 +253,14 @@ Complete a deferred original by editing it with nonempty text before sending a
 follow-up. A follow-up requested while that edit is in progress is rejected.
 Use ``DiscordAutocompleteResponder`` to return typed choices or an empty result;
 it does not expose any messaging or deferral methods. Neither responder is
-publicly constructible. Mission 019 will connect the production dispatcher and
-router to these capabilities. The public Gateway stream remains observational.
+publicly constructible. The public Gateway stream remains observational.
+
+Choose manual acknowledgment (the default) or
+`DiscordCommandAcknowledgment.deferReply(visibility:)`. Automatic deferral
+requires a reserved worker and must be confirmed before the handler starts.
+Autocomplete never defers. Await an initial response before returning from the
+handler. An error fallback can complete a confirmed deferred original that is
+still loading but cannot replace an ambiguous callback.
 
 One initial callback is reserved before any HTTP admission or suspension.
 Known HTTP success still acknowledges the interaction if cancellation or a
@@ -201,7 +276,8 @@ count suggests.
 Silicord budgets at most 2.25 seconds from monotonic receipt for the initial
 callback, including admission, retry waits, and network execution. Interaction
 creation time can shorten this budget with a small allowance for wall-clock
-skew. The webhook budget is also conservative and never restarts at
+skew. Discord allows 3 seconds for acknowledgment and 15 minutes for token
+use. Silicord caps token use at 899.5 seconds and never restarts the clock at
 acknowledgment. The separate webhook rate limiter uses opaque local token
 identities and never attaches bot authorization. Terminal shutdown revokes
 capabilities; a transient reconnect does not reset a response owner. Responders
@@ -271,6 +347,21 @@ and [Discord's rate limit reference](https://docs.discord.com/developers/topics/
 - ``DiscordApplicationCommand``
 - ``DiscordApplicationCommandPermissions``
 - ``DiscordApplicationCommandValidationError``
+
+### Interaction execution and routing
+
+- ``DiscordInteractionHandlers``
+- ``DiscordInteractionConfiguration``
+- ``DiscordInteractionSession``
+- ``DiscordInteractionDiagnostic``
+- ``DiscordCommandAcknowledgment``
+- ``DiscordCommandRouter``
+- ``DiscordPreparedCommandRouter``
+- ``DiscordCommandRegistration``
+- ``DiscordCommandRoute``
+- ``DiscordSlashCommandRoute``
+- ``DiscordCommandArguments``
+- ``DiscordCommandDeploymentError``
 
 ### Interaction observations
 

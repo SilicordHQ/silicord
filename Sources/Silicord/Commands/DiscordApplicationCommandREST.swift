@@ -1,7 +1,7 @@
 import Foundation
 
 /// The registration scope of a Discord application command.
-public enum DiscordApplicationCommandScope: Equatable, Sendable {
+public enum DiscordApplicationCommandScope: Hashable, Sendable {
     /// Global commands, including those usable outside a guild when configured.
     case global
     /// Commands registered only in the specified guild.

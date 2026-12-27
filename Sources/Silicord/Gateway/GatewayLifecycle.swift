@@ -22,8 +22,10 @@ struct GatewayLifecycle: Sendable {
     }
 
     func run(
-        events: AsyncThrowingStream<DiscordGatewayEvent, any Error>.Continuation, probe: AsyncStream<Void>.Continuation?
+        events: AsyncThrowingStream<DiscordGatewayEvent, any Error>.Continuation, probe: AsyncStream<Void>.Continuation?,
+        ingress: GatewayInteractionIngress?
     ) async -> DiscordGatewayError? {
+        let interactionIngress = ingress ?? self.interactionIngress
         defer { interactionIngress?.finish() }
         var delivery = GatewayDelivery(events: events)
         var discovery: Discovery?

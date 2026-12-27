@@ -7,7 +7,11 @@
 - Decode slash commands, user and message context menus, and autocomplete with typed options, invocation context, and partial resolved resources.
 - `INTERACTION_CREATE` now produces token-free `.interactionCreate` observations, including unsupported and malformed variants, instead of raw `.unknown` events. Update exhaustive payload switches or add a default branch.
 - Add a bounded private interaction handoff before public event buffering. It rejects arrivals when full without delaying the Gateway.
-- Add command and choice-only autocomplete responders, including original and follow-up message operations. Token-authenticated HTTP, bounded rate limiting, acknowledgment deadlines, and response ownership are isolated from bot REST. Production dispatch and routing are not connected yet.
+- Add command and choice-only autocomplete responders, including original and follow-up message operations. Token-authenticated HTTP, bounded rate limiting, acknowledgment deadlines, and response ownership are isolated from bot REST.
+- Run typed handlers or a prepared router with `DiscordClient.withInteractions`, independently of Gateway event consumption.
+- Bound interaction queues, workers, callbacks, and response state. Reject late or overloaded work with best-effort responses and sanitized diagnostics. Suppress tracked replays across reconnects.
+- Route by registered command ID and validate slash options, subcommands, and autocomplete. Bind existing IDs or explicitly upsert global or guild definitions without deleting unrelated commands.
+- Add manual and visibility-specific automatic deferral policies, supervised shutdown, and a slash command example with separate deploy and run modes.
 
 ## v0.2.0
 
