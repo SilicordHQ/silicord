@@ -71,7 +71,7 @@ enum GatewayPayload: Decodable, Sendable {
     case dispatch(GatewayDispatch)
     case ignored
 
-    private enum Field: String, CodingKey { case op, d, s, t }
+    fileprivate enum Field: String, CodingKey { case op, d, s, t }
 
     private struct Hello: Decodable {
         let heartbeatInterval: Int64
@@ -114,6 +114,24 @@ enum GatewayPayload: Decodable, Sendable {
                 }
             case "MESSAGE_CREATE":
                 payload = (try? fields.decode(GatewayMessageBody.self, forKey: .d)).map { .messageCreate($0.value) } ?? .malformed
+            case "MESSAGE_UPDATE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.messageUpdate)
+            case "MESSAGE_DELETE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.messageDelete)
+            case "MESSAGE_DELETE_BULK":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.messageDeleteBulk)
+            case "MESSAGE_REACTION_ADD":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.messageReactionAdd)
+            case "MESSAGE_REACTION_REMOVE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.messageReactionRemove)
+            case "MESSAGE_REACTION_REMOVE_ALL":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.messageReactionRemoveAll)
+            case "MESSAGE_REACTION_REMOVE_EMOJI":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.messageReactionRemoveEmoji)
+            case "CHANNEL_PINS_UPDATE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.channelPinsUpdate)
+            case "GUILD_EMOJIS_UPDATE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.guildEmojisUpdate)
             default:
                 payload = .unknown(nil)
             }
@@ -140,6 +158,12 @@ enum GatewayPayload: Decodable, Sendable {
             return .dispatch(dispatch)
         }
         return payload
+    }
+}
+
+private extension KeyedDecodingContainer where Key == GatewayPayload.Field {
+    func decodeBody<Body: Decodable>(_ wrap: (Body) -> DiscordGatewayEvent.Payload) -> DiscordGatewayEvent.Payload {
+        (try? decode(Body.self, forKey: .d)).map(wrap) ?? .malformed
     }
 }
 

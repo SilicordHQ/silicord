@@ -22,6 +22,34 @@ local buffer loss, even before the first consumed event. Resume does not
 recover those drops. A malformed typed payload still occupies its original
 place in the stream. Rebuild any state that depended on missing data.
 
+### Message and reaction dispatches
+
+Switch on ``DiscordGatewayEvent/payload`` to handle message creation, update,
+single and bulk deletion, reaction addition and removal, pin changes, and
+guild emoji list changes. Use the guild or direct message and reaction intents,
+as appropriate, and `.guildExpressions` for guild emoji updates.
+
+A ``DiscordGatewayMessageUpdate`` is partial. Apart from the message and channel
+IDs, a field can be missing. The nullable edit timestamp and referenced message
+use ``DiscordGatewayField``: `.omitted` means no data was sent, `.null` means
+Discord sent JSON null, and `.value` contains the supplied value. Other fields
+use nil for omission. Empty content, empty collections, and false are supplied
+values. Content and its related resources may be empty because of Discord's
+message content restrictions. Do not treat a partial event as a full snapshot.
+Resources without dedicated models, such as embeds and components, expose
+their fields through ``DiscordGatewayObject``.
+
+``DiscordGatewayChannelPinsUpdate/lastPinTimestamp`` also distinguishes
+omission from null. Reaction add and remove expose `burst` and the original
+numeric `type`, even when `reactionType` does not recognize it. Burst colors
+are optional on additions. ``DiscordGatewayReactionEmoji`` represents Unicode
+emoji and custom emoji whose names are unavailable, neither of which is a
+full guild emoji resource.
+
+The v0.2.0 cases replace `.unknown` for these dispatch names. If you exhaustively
+switch on ``DiscordGatewayEvent/Payload-swift.enum``, add cases for the new
+dispatches or a `default` if you can ignore events you do not handle.
+
 ### Working with messages
 
 Use `createMessage(_:in:allowedMentions:)` to send plain text and
@@ -79,6 +107,26 @@ these routes may be inaccurate.
 - ``DiscordGatewayConnection``
 - ``DiscordGatewayIntents``
 - ``DiscordGatewayEvent``
+
+### Message lifecycle dispatches
+
+- ``DiscordGatewayMessageUpdate``
+- ``DiscordGatewayField``
+- ``DiscordGatewayObject``
+- ``DiscordGatewayMessageDelete``
+- ``DiscordGatewayMessageDeleteBulk``
+- ``DiscordGatewayChannelPinsUpdate``
+
+### Reaction and emoji dispatches
+
+- ``DiscordGatewayMessageReactionAdd``
+- ``DiscordGatewayMessageReactionRemove``
+- ``DiscordGatewayMessageReactionRemoveAll``
+- ``DiscordGatewayMessageReactionRemoveEmoji``
+- ``DiscordGatewayGuildEmojisUpdate``
+- ``DiscordGatewayReactionEmoji``
+- ``DiscordGatewayReactionSummary``
+- ``DiscordGatewayMember``
 
 ### Message operations
 

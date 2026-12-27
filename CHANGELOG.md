@@ -7,6 +7,8 @@
 - Bulk-delete recent messages, pin and unpin messages, and page through the current Discord channel pins endpoint.
 - Add, remove, and list message reactions using Unicode or custom emojis, with typed pagination for normal and burst reacting users.
 - List, fetch, upload, modify, and delete guild and application emojis. Preserve animation metadata and coordinate guild emoji cooldowns per guild.
+- Add typed Gateway message updates, single and bulk deletions, reaction add and all three removal events, channel pin updates, and guild emoji updates. Partial message updates preserve omitted, null, and supplied fields according to the schema.
+- Existing exhaustive switches on `DiscordGatewayEvent.Payload` need to handle the new cases or add a default branch. These dispatches no longer arrive as `.unknown`.
 
 ## v0.1.0
 

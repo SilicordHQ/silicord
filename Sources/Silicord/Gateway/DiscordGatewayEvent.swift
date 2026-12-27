@@ -3,6 +3,9 @@ import Foundation
 /// A Discord Gateway dispatch and its position in this connection's local event stream.
 public struct DiscordGatewayEvent: Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
     /// The decoded body, or an explicit indication that it was not decoded.
+    ///
+    /// Silicord can add typed cases in minor releases. Update exhaustive switches
+    /// when upgrading, or include a `default` for dispatches you do not handle.
     public enum Payload: Equatable, Sendable {
         /// A fresh Identify established a session.
         case ready(DiscordGatewayReady)
@@ -10,6 +13,25 @@ public struct DiscordGatewayEvent: Equatable, Sendable, CustomStringConvertible,
         case resumed(DiscordGatewayResumed)
         /// A message was created.
         case messageCreate(DiscordGatewayMessageCreate)
+        // Box only the larger payloads so they do not increase every stream element's size.
+        /// Discord supplied a partial message update.
+        indirect case messageUpdate(DiscordGatewayMessageUpdate)
+        /// A message was deleted.
+        case messageDelete(DiscordGatewayMessageDelete)
+        /// Messages were deleted in bulk.
+        case messageDeleteBulk(DiscordGatewayMessageDeleteBulk)
+        /// A user added a reaction.
+        indirect case messageReactionAdd(DiscordGatewayMessageReactionAdd)
+        /// A user's reaction was removed.
+        case messageReactionRemove(DiscordGatewayMessageReactionRemove)
+        /// All reactions were removed from a message.
+        case messageReactionRemoveAll(DiscordGatewayMessageReactionRemoveAll)
+        /// All reactions using a specific emoji were removed from a message.
+        case messageReactionRemoveEmoji(DiscordGatewayMessageReactionRemoveEmoji)
+        /// A channel's pins changed.
+        case channelPinsUpdate(DiscordGatewayChannelPinsUpdate)
+        /// A guild's emoji list changed.
+        case guildEmojisUpdate(DiscordGatewayGuildEmojisUpdate)
         /// An unsupported event. Nil means its JSON exceeded the 64 KiB retention limit.
         case unknown(DiscordGatewayUnknownPayload?)
         /// The dispatch was received in sequence, but its supported body did not decode.

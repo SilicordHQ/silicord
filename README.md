@@ -104,13 +104,35 @@ you need. The underlying REST-to-Gateway factory also accepts a raw `UInt64`.
 `READY` exposes bot identity, API version, application ID, and guild IDs, but
 not its session ID or resume URL. `RESUMED` marks the end of replay.
 `MESSAGE_CREATE` exposes the core message plus optional guild and channel
-context and mentioned user IDs. Discord may withhold message content unless
-the bot has the privileged `.messageContent` intent. Unknown names are
-preserved. Their bodies can be decoded into caller-defined types if the
-original JSON envelope is at most 64 KiB; a larger unknown event still has
-its name and sequence. A valid dispatch whose known body cannot be decoded
-is delivered as `.malformed` and advances the resume cursor. Treat it as
-missing event data.
+context and mentioned user IDs. Typed dispatches also cover `MESSAGE_UPDATE`,
+`MESSAGE_DELETE`, `MESSAGE_DELETE_BULK`, all four `MESSAGE_REACTION_*` events,
+`CHANNEL_PINS_UPDATE`, and `GUILD_EMOJIS_UPDATE`. Request the guild or direct
+message and reaction intents as appropriate, and `.guildExpressions` for
+guild emoji changes.
+
+`MESSAGE_UPDATE` provides a partial message, not a complete `DiscordMessage`.
+Only the message and channel IDs are required. Omitted fields are distinct
+from supplied empty strings, empty arrays, or false. Nullable edit and
+reference fields use `DiscordGatewayField` to distinguish omitted, null, and
+supplied values. Pin updates use the same states for the last pin timestamp.
+Discord may withhold message content unless the bot has the privileged
+`.messageContent` intent; an empty value does not prove that content was
+cleared. Nested resources without dedicated types, such as embeds and
+components, are available as `DiscordGatewayObject` values.
+
+Reaction events preserve the numeric reaction type and burst metadata when
+defined for the event. An emoji may have no ID (Unicode) or have a custom ID
+but no available name. Guild emoji updates carry the guild's custom emoji list.
+
+In v0.2.0, these events produce new `DiscordGatewayEvent.Payload` cases instead
+of `.unknown`. Update exhaustive switches on that public enum or add a
+`default` branch if unhandled dispatches can be ignored.
+
+Unsupported dispatch names are preserved. Their bodies can be decoded into
+caller-defined types if the original JSON envelope is at most 64 KiB; a larger
+unknown event still has its name and sequence. A valid dispatch whose known
+body cannot be decoded is delivered as `.malformed` and advances the resume
+cursor. Treat it as missing event data.
 
 The stream is for one consumer and delivers dispatches in receive order. It
 keeps the newest 256 and drops the oldest without blocking the socket.

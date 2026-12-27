@@ -137,17 +137,28 @@ struct GatewayEventTests {
         try await f.advance(.milliseconds(4375))
         let second = try await f.handshake(socket: 1)
         try await second.process(readyDispatch(sequence: 1))
-        for sequence in 2...260 { second.inject(dispatch(sequence)) }
+        for sequence in 2...260 {
+            if sequence.isMultiple(of: 2) {
+                second.inject(dispatch(sequence))
+            } else {
+                second.inject(#"{"op":0,"s":\#(sequence),"t":"MESSAGE_DELETE","d":{"id":"111","channel_id":"222"}}"#)
+            }
+        }
         try await eventually { second.reads == 262 }
         await f.connection.shutdown()
 
         let surviving = try #require(await iterator.next())
         #expect(firstReady.sessionIndex == 1)
         #expect(surviving.sessionIndex == 2)
-        #expect(surviving.name == "FUTURE_EVENT")
+        guard case .messageDelete(let deleted) = surviving.payload else {
+            Issue.record("Expected a typed event from the fresh session.")
+            return
+        }
+        #expect(deleted.id == MessageID(rawValue: 111))
         #expect(surviving.sequence == 5)
         #expect(surviving.droppedEvents(since: firstReady) == 4)
         let next = try #require(await iterator.next())
+        #expect(next.name == "FUTURE_EVENT")
         #expect(next.droppedEvents(since: surviving) == 0)
     }
 
