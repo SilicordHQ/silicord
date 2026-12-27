@@ -168,7 +168,7 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
         var request = URLRequest(url: route.url)
         request.httpMethod = method.rawValue
         request.setValue("Bot \(botToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("DiscordBot (https://github.com/itssuross/silicord, 0.2.0)", forHTTPHeaderField: "User-Agent")
+        request.setValue(discordUserAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {
             request.httpBody = body.data
@@ -178,7 +178,9 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
     }
 }
 
-private final class RESTSession: Sendable {
+let discordUserAgent = "DiscordBot (https://github.com/itssuross/silicord, 0.2.0)"
+
+final class RESTSession: Sendable {
     private let session: URLSession
 
     init() {
@@ -191,17 +193,23 @@ private final class RESTSession: Sendable {
 
     deinit { session.invalidateAndCancel() }
 
+    func invalidateAndCancel() { session.invalidateAndCancel() }
+
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         try await session.data(for: request)
     }
+
+    func bytes(for request: URLRequest) async throws -> (URLSession.AsyncBytes, URLResponse) {
+        try await session.bytes(for: request)
+    }
 }
 
-private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+final class NoRedirects: NSObject, URLSessionTaskDelegate {
     func urlSession(
         _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
         newRequest request: URLRequest
     ) async -> URLRequest? {
-        // Do not forward a bot credential to redirect targets.
+        // Do not forward credentials to redirect targets.
         nil
     }
 }

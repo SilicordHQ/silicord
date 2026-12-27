@@ -68,6 +68,13 @@ struct DiscordErrorPayload: Decodable, Sendable {
         case retryAfter = "retry_after"
     }
 
+    init(code: Int?, retryAfter: Double?, global: Bool?) {
+        self.code = code
+        message = nil
+        self.retryAfter = retryAfter
+        self.global = global
+    }
+
     init(from decoder: any Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         // Preserve independent fields when one field is malformed.

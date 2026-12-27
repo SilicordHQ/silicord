@@ -166,12 +166,50 @@ Public observations have no response credentials or response methods.
 When configured internally, the Gateway samples a monotonic receipt time
 before decoding and tries to admit supported interactions before publishing
 their public observations. The handoff defaults to 32 pending receipts and
-rejects new arrivals when full without waiting or replacing earlier admissions. Public buffering, ordering,
-and Resume are independent of admission. Neither stream guarantees delivery
+rejects new arrivals when full without waiting or replacing earlier admissions.
+Public buffering, ordering, and Resume are independent of admission. Neither stream guarantees delivery
 under overload. No consumer is configured by the public API, so the Gateway
 discards private credentials without queueing them.
 
-See [Discord's interaction reference](https://docs.discord.com/developers/interactions/receiving-and-responding).
+### Responding to interactions
+
+``DiscordCommandResponder`` has immediate text replies, deferral, and original
+and follow-up message operations. Reply, defer, and follow-up creation can request
+ephemeral visibility. Discord determines actual visibility; a
+``DiscordInteractionResponseMessage`` exposes the returned flags. Edits use the
+same omitted, null, and value states as other ``DiscordMessageEdit`` operations,
+but do not change visibility. By default, new or edited text does not ping mentions.
+
+Complete a deferred original by editing it with nonempty text before sending a
+follow-up. A follow-up requested while that edit is in progress is rejected.
+Use ``DiscordAutocompleteResponder`` to return typed choices or an empty result;
+it does not expose any messaging or deferral methods. Neither responder is
+publicly constructible. Mission 019 will connect the production dispatcher and
+router to these capabilities. The public Gateway stream remains observational.
+
+One initial callback is reserved before any HTTP admission or suspension.
+Known HTTP success still acknowledges the interaction if cancellation or a
+missing response body prevents reading the message. A proven pre-send failure
+can release the reservation. Once a callback might have reached Discord, another
+callback is unsafe. An original message lookup is allowed when the acknowledgment
+outcome is unknown but does not establish which callback Discord accepted. A
+possibly transmitted follow-up POST is not repeated. For a user-install-only
+interaction, ambiguous and in-flight follow-ups occupy local slots without proving
+Discord created those messages. Discord can report a limit earlier than the local
+count suggests.
+
+Silicord budgets at most 2.25 seconds from monotonic receipt for the initial
+callback, including admission, retry waits, and network execution. Interaction
+creation time can shorten this budget with a small allowance for wall-clock
+skew. The webhook budget is also conservative and never restarts at
+acknowledgment. The separate webhook rate limiter uses opaque local token
+identities and never attaches bot authorization. Terminal shutdown revokes
+capabilities; a transient reconnect does not reset a response owner. Responders
+and errors do not expose credentials, and Swift and Foundation do not guarantee
+memory erasure.
+
+See [Discord's interaction reference](https://docs.discord.com/developers/interactions/receiving-and-responding)
+and [Discord's rate limit reference](https://docs.discord.com/developers/topics/rate-limits).
 
 ## Topics
 
@@ -248,3 +286,12 @@ See [Discord's interaction reference](https://docs.discord.com/developers/intera
 - ``DiscordAutocompleteInvocation``
 - ``DiscordInteractionOption``
 - ``DiscordInteractionResolvedData``
+
+### Interaction responses
+
+- ``DiscordCommandResponder``
+- ``DiscordAutocompleteResponder``
+- ``DiscordAutocompleteChoices``
+- ``DiscordInteractionVisibility``
+- ``DiscordInteractionResponseMessage``
+- ``DiscordInteractionResponseError``

@@ -8,6 +8,11 @@ struct RESTClock: Sendable {
     var sleep: @Sendable (Instant) async throws -> Void = { try await ContinuousClock().sleep(until: $0) }
 }
 
+enum RESTRateLimitAdmissionError: Error {
+    case deadline
+    case retired
+}
+
 actor RESTRateLimiter {
     typealias Instant = RESTClock.Instant
 
@@ -19,6 +24,7 @@ actor RESTRateLimiter {
         var maximumInFlight = 16
         var maximumQueued = 256
         var maximumTracked = 4_096
+        var stopOnUnauthorized = true
     }
 
     struct RouteKey: Hashable, Sendable {
@@ -69,11 +75,13 @@ actor RESTRateLimiter {
         let bucket: BucketKey
         let chargedRevision: UInt64?
         let sequence: UInt64
+        var retired = false
     }
 
     private struct Waiter {
         let id: UUID
         let route: RouteKey
+        let deadline: Instant?
         let continuation: CheckedContinuation<UUID, any Error>
     }
 
@@ -100,18 +108,22 @@ actor RESTRateLimiter {
 
     var queuedCount: Int { queue.count }
 
-    func acquire(_ route: RouteKey) async throws -> UUID {
+    var trackedRouteCount: Int { bindings.count + buckets.count }
+
+    func acquire(_ route: RouteKey, deadline: Instant? = nil) async throws -> UUID {
         let id = UUID()
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 if Task.isCancelled {
                     continuation.resume(throwing: CancellationError())
+                } else if let deadline, deadline <= clock.now() {
+                    continuation.resume(throwing: RESTRateLimitAdmissionError.deadline)
                 } else if authenticationRejected {
                     continuation.resume(throwing: DiscordRESTError.authenticationRejected)
                 } else if queue.count >= policy.maximumQueued || !hasMetadataCapacity(for: route) {
                     continuation.resume(throwing: DiscordRESTError.overloaded)
                 } else {
-                    queue.append(Waiter(id: id, route: route, continuation: continuation))
+                    queue.append(Waiter(id: id, route: route, deadline: deadline, continuation: continuation))
                     drain()
                 }
             }
@@ -144,7 +156,7 @@ actor RESTRateLimiter {
         guard let flight else { return advice }
         let now = clock.now()
 
-        if response.statusCode == 401 { authenticationRejected = true }
+        if policy.stopOnUnauthorized, response.statusCode == 401 { authenticationRejected = true }
         if response.statusCode == 401 || response.statusCode == 403
             || (response.statusCode == 429 && advice.scope != .shared) {
             invalid.append(now)
@@ -152,19 +164,41 @@ actor RESTRateLimiter {
 
         if response.statusCode == 429, advice.scope == .global {
             globalUntil = later(globalUntil, cooldown(for: advice, from: now))
-        } else if !trustQuota {
-            // Discord documents per-guild emoji limits with unreliable quota headers.
-            // Keep one probe in flight per guild and share the observed cooldown.
-            if response.statusCode == 429 {
+        } else if !flight.retired {
+            // A late reply cannot recreate state for an expired credential.
+            if trustQuota {
+                observe(response, flight: flight, advice: advice, now: now)
+            } else if response.statusCode == 429 {
+                // Discord documents per-guild emoji limits with unreliable quota headers.
+                // Keep one probe in flight per guild and share the observed cooldown.
                 var bucket = buckets[flight.bucket, default: Bucket()]
                 bucket.blockedUntil = later(bucket.blockedUntil, cooldown(for: advice, from: now))
                 buckets[flight.bucket] = bucket
             }
-        } else {
-            observe(response, flight: flight, advice: advice, now: now)
         }
         drain()
         return advice
+    }
+
+    func retire(majors: Set<[String]>) {
+        guard !majors.isEmpty else { return }
+        queue.removeAll { waiter in
+            guard majors.contains(waiter.route.major) else { return false }
+            waiter.continuation.resume(throwing: RESTRateLimitAdmissionError.retired)
+            return true
+        }
+        for (id, flight) in flights where majors.contains(flight.route.major) {
+            flights[id]?.retired = true
+        }
+        bindings = bindings.filter { !majors.contains($0.key.major) }
+        buckets = buckets.filter { key, _ in
+            switch key {
+            case .provisional(let route): !majors.contains(route.major)
+            case .named(_, let major): !majors.contains(major)
+            case .guildEmoji: true
+            }
+        }
+        drain()
     }
 
     private func observe(_ response: HTTPURLResponse, flight: Flight, advice: RetryAdvice, now: Instant) {
@@ -313,6 +347,10 @@ actor RESTRateLimiter {
         var nextWake: Instant?
         var pending: [Waiter] = []
         for waiter in queue {
+            if let deadline = waiter.deadline, deadline <= now {
+                waiter.continuation.resume(throwing: RESTRateLimitAdmissionError.deadline)
+                continue
+            }
             let globalReady = later(globalUntil, budgetDeadline)
             if let globalReady, globalReady > now {
                 nextWake = earlier(nextWake, globalReady)
@@ -340,6 +378,7 @@ actor RESTRateLimiter {
                     continue
                 }
             }
+            if let deadline = waiter.deadline { nextWake = earlier(nextWake, deadline) }
             pending.append(waiter)
         }
         queue = pending

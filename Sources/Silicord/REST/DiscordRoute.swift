@@ -54,10 +54,6 @@ public struct DiscordRoute: Sendable {
         var template: [TemplateSegment] = []
         var major: [String] = []
         var encoded: [String] = []
-        let pathCharacters = CharacterSet(
-            charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~@"
-        )
-
         for segment in path {
             let value: String
             switch segment {
@@ -73,34 +69,44 @@ public struct DiscordRoute: Sendable {
                 major.append(parameter)
             }
 
-            guard !value.isEmpty, value != ".", value != "..",
-                  !value.utf8.contains(0x2f), !value.utf8.contains(0x5c),
-                  value.unicodeScalars.allSatisfy({ scalar in
-                      if !CharacterSet.controlCharacters.contains(scalar) { return true }
-                      // Foundation classifies the zero-width joiner and emoji tags as controls.
-                      return allowingEmojiFormatScalars
-                          && (scalar.value == 0x200D || (0xE0020...0xE007F).contains(scalar.value))
-                  }),
-                  let component = value.addingPercentEncoding(withAllowedCharacters: pathCharacters) else {
-                throw DiscordRESTError.invalidRoute
-            }
+            guard let component = Self.encodePathComponent(value, allowingEmojiFormatScalars: allowingEmojiFormatScalars)
+            else { throw DiscordRESTError.invalidRoute }
             encoded.append(component)
         }
 
+        guard let url = Self.apiURL(encodedPath: encoded, query: query) else { throw DiscordRESTError.invalidRoute }
+        self.url = url
+        self.template = template
+        self.major = major
+    }
+
+    static func encodePathComponent(_ value: String, allowingEmojiFormatScalars: Bool = false) -> String? {
+        guard !value.isEmpty, value != ".", value != "..",
+              !value.utf8.contains(0x2f), !value.utf8.contains(0x5c),
+              value.unicodeScalars.allSatisfy({ scalar in
+                  if !CharacterSet.controlCharacters.contains(scalar) { return true }
+                  // Foundation classifies the zero-width joiner and emoji tags as controls.
+                  return allowingEmojiFormatScalars
+                      && (scalar.value == 0x200D || (0xE0020...0xE007F).contains(scalar.value))
+              }) else { return nil }
+        return value.addingPercentEncoding(withAllowedCharacters: pathCharacters)
+    }
+
+    private static let pathCharacters = CharacterSet(
+        charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~@"
+    )
+
+    static func apiURL(encodedPath: [String], query: [URLQueryItem]) -> URL? {
         var components = URLComponents()
         components.scheme = "https"
         components.host = "discord.com"
-        components.percentEncodedPath = "/api/v10/" + encoded.joined(separator: "/")
+        components.percentEncodedPath = "/api/v10/" + encodedPath.joined(separator: "/")
         if !query.isEmpty {
             components.queryItems = query
             components.percentEncodedQuery = components.percentEncodedQuery?
                 .replacingOccurrences(of: "+", with: "%2B")
         }
-        guard let url = components.url else { throw DiscordRESTError.invalidRoute }
-
-        self.url = url
-        self.template = template
-        self.major = major
+        return components.url
     }
 }
 

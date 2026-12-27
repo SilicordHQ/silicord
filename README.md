@@ -168,8 +168,32 @@ If you previously decoded `INTERACTION_CREATE` from `.unknown`, switch to
 `DiscordGatewayEvent.Payload`, or add a `default` for dispatches you can ignore.
 Unsupported interaction variants and malformed interaction bodies expose only
 decodable identifiers and numeric codes, never raw JSON or response tokens.
-Observations are not response capabilities: Silicord does not yet acknowledge,
-route, or respond to commands or autocomplete requests.
+Observations cannot be used to obtain a responder.
+
+### Interaction response capabilities
+
+`DiscordCommandResponder` implements immediate text replies, deferral, and
+original and follow-up message operations. Reply, defer, and follow-up creation
+can request ephemeral visibility. Edits reuse `DiscordMessageEdit` and cannot
+change visibility. Mentions are suppressed by default.
+`DiscordAutocompleteResponder` only accepts typed string, integer, number,
+or empty choices. Neither responder can be constructed by a caller. The
+production dispatcher and router will supply these capabilities in Mission 019;
+`start()` and `withEvents` still only expose observations.
+
+Each interaction has one acknowledgment shared by all copies of a responder.
+If the outcome is unknown, do not issue another callback or blindly repeat a
+follow-up POST. A successful original lookup can show that a message exists,
+but cannot prove which callback Discord accepted. Complete a deferred original
+with `editOriginal` and nonempty text before creating follow-ups. The library
+rejects follow-ups while that edit is pending rather than using Discord's
+deprecated first-follow-up behavior.
+
+The HTTP path uses the interaction credential, never bot authorization.
+Rate-limit scheduling is separate from bot REST. Queueing, rate-limit waits,
+and transport execution share one conservative deadline for acknowledgment.
+Replay does not grant fresh time, and acknowledging does not extend the
+interaction token's lifetime.
 
 ### Dispatch buffering and recovery
 
