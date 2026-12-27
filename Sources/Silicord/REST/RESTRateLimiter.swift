@@ -39,21 +39,35 @@ actor RESTRateLimiter {
         case named(String, major: [String])
     }
 
+    private struct Window {
+        var remaining: Int
+        let resetAt: Instant
+        let serverReset: Double?
+        let hasRelativeTiming: Bool
+    }
+
     private struct Bucket {
-        var remaining: Int?
-        var resetAt: Instant?
+        // Having quota always implies a wake deadline. A missing window only
+        // allows a single probe, not a replenishment of credits.
+        var window: Window?
         var blockedUntil: Instant?
         var revision: UInt64 = 0
 
         func isIdle(at now: Instant) -> Bool {
-            resetAt.map { $0 <= now } != false && blockedUntil.map { $0 <= now } != false
+            window.map { $0.resetAt <= now } != false && blockedUntil.map { $0 <= now } != false
         }
+    }
+
+    private struct Binding {
+        let name: String
+        let sequence: UInt64
     }
 
     private struct Flight {
         let route: RouteKey
         let bucket: BucketKey
         let chargedRevision: UInt64?
+        let sequence: UInt64
     }
 
     private struct Waiter {
@@ -64,9 +78,10 @@ actor RESTRateLimiter {
 
     private let clock: RESTClock
     private let policy: Policy
-    private var bindings: [RouteKey: String] = [:]
+    private var bindings: [RouteKey: Binding] = [:]
     private var buckets: [BucketKey: Bucket] = [:]
     private var flights: [UUID: Flight] = [:]
+    private var sequence: UInt64 = 0
     private var queue: [Waiter] = []
     private var starts: [(id: UUID, at: Instant)] = []
     private var invalid: ArraySlice<Instant> = []
@@ -92,7 +107,7 @@ actor RESTRateLimiter {
                     continuation.resume(throwing: CancellationError())
                 } else if authenticationRejected {
                     continuation.resume(throwing: DiscordRESTError.authenticationRejected)
-                } else if queue.count >= policy.maximumQueued || !hasMetadataCapacity() {
+                } else if queue.count >= policy.maximumQueued || !hasMetadataCapacity(for: route) {
                     continuation.resume(throwing: DiscordRESTError.overloaded)
                 } else {
                     queue.append(Waiter(id: id, route: route, continuation: continuation))
@@ -110,9 +125,8 @@ actor RESTRateLimiter {
         if !sent {
             starts.removeAll { $0.id == id }
             if let revision = flight.chargedRevision,
-               var bucket = buckets[flight.bucket], bucket.revision == revision,
-               let remaining = bucket.remaining {
-                bucket.remaining = remaining + 1
+               var bucket = buckets[flight.bucket], bucket.revision == revision {
+                bucket.window?.remaining += 1
                 buckets[flight.bucket] = bucket
             }
         }
@@ -136,56 +150,116 @@ actor RESTRateLimiter {
         if response.statusCode == 429, advice.scope == .global {
             globalUntil = later(globalUntil, cooldown(for: advice, from: now))
         } else {
-            observe(response, route: flight.route, advice: advice, now: now)
+            observe(response, flight: flight, advice: advice, now: now)
         }
         drain()
         return advice
     }
 
-    private func observe(_ response: HTTPURLResponse, route: RouteKey, advice: RetryAdvice, now: Instant) {
+    private func observe(_ response: HTTPURLResponse, flight: Flight, advice: RetryAdvice, now: Instant) {
+        let route = flight.route
         let previous = key(for: route)
+        var key = previous
+        var rebound = false
         if let header = header("X-RateLimit-Bucket", in: response), !header.isEmpty, header.utf8.count <= 256 {
-            bindings[route] = header
+            key = .named(header, major: route.major)
+            // Apply late replies to their reported bucket without letting an
+            // earlier admission overwrite a newer binding for the route.
+            if bindings[route].map({ flight.sequence > $0.sequence }) != false {
+                bindings[route] = Binding(name: header, sequence: flight.sequence)
+                rebound = previous != key
+            }
         }
-        let key = key(for: route)
         var bucket = buckets[key, default: Bucket()]
-        if case .provisional = previous, previous != key, let provisional = buckets.removeValue(forKey: previous) {
+
+        if key != previous, var window = bucket.window {
+            // Discovery can reveal that an already-dispatched request spent a
+            // credit here, even when its reply omits Remaining. Count siblings
+            // first associated with this bucket by the same binding update, too.
+            let completed = flight.bucket == key ? 0 : 1
+            let siblings = rebound ? flights.values.count { $0.route == route && $0.bucket != key } : 0
+            window.remaining = max(0, window.remaining - completed - siblings)
+            bucket.window = window
+            bucket.revision &+= 1
+        }
+        if rebound, case .provisional = previous, let provisional = buckets.removeValue(forKey: previous) {
             bucket.blockedUntil = later(bucket.blockedUntil, provisional.blockedUntil)
-            bucket.resetAt = later(bucket.resetAt, provisional.resetAt)
-            if let remaining = provisional.remaining {
-                bucket.remaining = min(remaining, bucket.remaining ?? remaining)
+            if let other = provisional.window {
+                let current = bucket.window ?? other
+                bucket.window = Window(
+                    remaining: min(current.remaining, other.remaining),
+                    resetAt: max(current.resetAt, other.resetAt),
+                    serverReset: current.serverReset == other.serverReset ? current.serverReset : nil,
+                    hasRelativeTiming: current.serverReset == other.serverReset
+                        && (current.hasRelativeTiming || other.hasRelativeTiming)
+                )
                 bucket.revision &+= 1
             }
         }
 
-        let limit = count("X-RateLimit-Limit", in: response)
-        let reset = resetDelay(in: response)
-        if let remaining = count("X-RateLimit-Remaining", in: response) {
-            // Replies can arrive out of order. Never restore credits from a later
-            // reply, and reserve room for flights not known to be in its snapshot.
-            let available = max(0, min(limit ?? remaining, remaining) - inFlight(for: key))
-            bucket.remaining = min(bucket.remaining ?? available, available)
-            let delay = reset ?? 1
-            bucket.resetAt = later(bucket.resetAt, now.advanced(by: .seconds(max(delay, 0.05))))
-            bucket.revision &+= 1
-        } else if let limit, let reset {
-            // A limit is an upper bound, not a snapshot of available quota. If
-            // no snapshot is known, wait for the advertised reset before probing.
-            bucket.remaining = min(bucket.remaining ?? 0, limit)
-            bucket.resetAt = later(bucket.resetAt, now.advanced(by: .seconds(max(reset, 0.05))))
-            bucket.revision &+= 1
-        }
+        observeQuota(response, for: key, bucket: &bucket, now: now)
         if response.statusCode == 429 {
             bucket.blockedUntil = later(bucket.blockedUntil, cooldown(for: advice, from: now))
         }
-        if bindings[route] != nil || bucket.remaining != nil || bucket.blockedUntil != nil {
+        if case .named = key {
+            buckets[key] = bucket
+        } else if bucket.window != nil || bucket.blockedUntil != nil {
             buckets[key] = bucket
         }
     }
 
+    private func observeQuota(_ response: HTTPURLResponse, for key: BucketKey, bucket: inout Bucket, now: Instant) {
+        let remaining = count("X-RateLimit-Remaining", in: response)
+        let limit = count("X-RateLimit-Limit", in: response)
+        let relative = relativeReset(in: response)
+        let serverReset = absoluteReset(in: response)
+        let delay = relative ?? serverReset.flatMap { absoluteDelay($0, in: response) }
+        guard remaining != nil || (limit != nil && delay != nil) else { return }
+
+        var prior = bucket.window
+        if let serverReset, let existing = prior, let knownReset = existing.serverReset {
+            if serverReset < knownReset { return }
+            // Before the prior deadline, a different reset header cannot grant
+            // more credits. A relative deadline also lets us discard late
+            // reports of the same expired window without relying on wall time.
+            if existing.resetAt <= now {
+                if serverReset > knownReset { prior = nil }
+                else if existing.hasRelativeTiming { return }
+            }
+        }
+
+        let available: Int
+        if let remaining {
+            // Reserve for flights not known to be in the snapshot. Within a
+            // window, replies can only decrease the locally available quota.
+            available = max(0, min(limit ?? remaining, remaining) - inFlight(for: key))
+        } else {
+            // A limit is an upper bound, not a snapshot of available quota. If
+            // no snapshot is known, wait for the advertised reset before probing.
+            available = min(prior?.remaining ?? 0, limit ?? 0)
+        }
+
+        let resetAt: Instant
+        let sameWindow = serverReset != nil && serverReset == prior?.serverReset
+        if let prior, (sameWindow && (prior.hasRelativeTiming || relative == nil)) || (delay == nil && prior.resetAt > now) {
+            resetAt = prior.resetAt
+        } else {
+            // Malformed or absent timing gets a bounded hold and another
+            // single probe at expiry. Never infer a new window's capacity.
+            resetAt = max(prior?.resetAt ?? now, now.advanced(by: .seconds(max(delay ?? 1, 0.05))))
+        }
+        bucket.window = Window(
+            remaining: min(prior?.remaining ?? available, available),
+            resetAt: resetAt,
+            serverReset: serverReset ?? prior?.serverReset,
+            hasRelativeTiming: relative != nil || (prior?.hasRelativeTiming == true && (serverReset == nil || sameWindow))
+        )
+        bucket.revision &+= 1
+    }
+
     private func key(for route: RouteKey) -> BucketKey {
         guard let binding = bindings[route] else { return .provisional(route) }
-        return .named(binding, major: route.major)
+        return .named(binding.name, major: route.major)
     }
 
     private func inFlight(for bucket: BucketKey) -> Int {
@@ -227,19 +301,20 @@ actor RESTRateLimiter {
                 let active = inFlight(for: key)
                 if let blocked = bucket.blockedUntil, blocked > now {
                     nextWake = earlier(nextWake, blocked)
-                } else if let reset = bucket.resetAt, reset <= now, active == 0 {
-                    // After expiry, admit one probe rather than assume the limit
-                    // still applies or that late replies belong to the new window.
-                    bucket.remaining = nil
-                    bucket.resetAt = nil
-                    bucket.revision &+= 1
-                    buckets[key] = bucket
-                    admit(waiter, key: key, bucket: bucket, now: now)
-                    continue
-                } else if let reset = bucket.resetAt, reset > now, bucket.remaining == 0 {
-                    nextWake = earlier(nextWake, reset)
-                } else if bucket.remaining.map({ $0 > 0 && (bucket.resetAt.map { $0 > now } ?? false) })
-                            ?? (active == 0) {
+                } else if let window = bucket.window, window.resetAt > now {
+                    if window.remaining > 0 {
+                        admit(waiter, key: key, bucket: bucket, now: now)
+                        continue
+                    }
+                    nextWake = earlier(nextWake, window.resetAt)
+                } else if active == 0 {
+                    // An unknown or expired window admits one probe, after all
+                    // flights charged to the previous window have finished.
+                    if bucket.window != nil {
+                        bucket.window = nil
+                        bucket.revision &+= 1
+                        buckets[key] = bucket
+                    }
                     admit(waiter, key: key, bucket: bucket, now: now)
                     continue
                 }
@@ -260,25 +335,41 @@ actor RESTRateLimiter {
     private func admit(_ waiter: Waiter, key: BucketKey, bucket: Bucket, now: Instant) {
         var bucket = bucket
         var chargedRevision: UInt64?
-        if let remaining = bucket.remaining {
-            bucket.remaining = remaining - 1
+        if bucket.window != nil {
+            bucket.window?.remaining -= 1
             chargedRevision = bucket.revision
             buckets[key] = bucket
         }
         starts.append((waiter.id, now))
-        flights[waiter.id] = Flight(route: waiter.route, bucket: key, chargedRevision: chargedRevision)
+        sequence &+= 1
+        flights[waiter.id] = Flight(
+            route: waiter.route, bucket: key, chargedRevision: chargedRevision, sequence: sequence
+        )
         waiter.continuation.resume(returning: waiter.id)
     }
 
-    private func hasMetadataCapacity() -> Bool {
-        if bindings.count < policy.maximumTracked && buckets.count < policy.maximumTracked { return true }
+    private func hasMetadataCapacity(for route: RouteKey) -> Bool {
+        let requested = key(for: route)
+        let threshold = policy.maximumTracked
+        let tracked = buckets[requested] != nil
+        if bindings.count < threshold && buckets.count < threshold { return true }
+        // Known routes do not need another entry to admit work. If replies
+        // grow the cache past the threshold, even known routes face backpressure.
+        if tracked && bindings.count <= threshold && buckets.count <= threshold { return true }
 
         let now = clock.now()
-        buckets = buckets.filter { !$0.value.isIdle(at: now) || inFlight(for: $0.key) > 0 }
-        bindings = bindings.filter { route, name in
-            buckets[.named(name, major: route.major)] != nil
+        var protected = Set(queue.map { key(for: $0.route) })
+        protected.insert(requested)
+        for flight in flights.values {
+            protected.insert(flight.bucket)
+            protected.insert(key(for: flight.route))
         }
-        return bindings.count < policy.maximumTracked && buckets.count < policy.maximumTracked
+        buckets = buckets.filter { protected.contains($0.key) || !$0.value.isIdle(at: now) }
+        bindings = bindings.filter { route, binding in
+            buckets[.named(binding.name, major: route.major)] != nil
+        }
+        let maximum = tracked ? threshold : threshold - 1
+        return bindings.count <= maximum && buckets.count <= maximum
     }
 
     private func schedule(_ deadline: Instant?) {
@@ -322,12 +413,19 @@ actor RESTRateLimiter {
     }
 
     private func resetDelay(in response: HTTPURLResponse) -> Double? {
-        if let value = header("X-RateLimit-Reset-After", in: response), let delay = seconds(Double(value)) {
-            return delay
-        }
-        guard let value = header("X-RateLimit-Reset", in: response),
-              let timestamp = seconds(Double(value)) else { return nil }
-        return seconds(max(0, timestamp - serverTime(response).timeIntervalSince1970))
+        relativeReset(in: response) ?? absoluteReset(in: response).flatMap { absoluteDelay($0, in: response) }
+    }
+
+    private func relativeReset(in response: HTTPURLResponse) -> Double? {
+        header("X-RateLimit-Reset-After", in: response).flatMap { seconds(Double($0)) }
+    }
+
+    private func absoluteReset(in response: HTTPURLResponse) -> Double? {
+        header("X-RateLimit-Reset", in: response).flatMap { seconds(Double($0)) }
+    }
+
+    private func absoluteDelay(_ timestamp: Double, in response: HTTPURLResponse) -> Double? {
+        seconds(max(0, timestamp - serverTime(response).timeIntervalSince1970))
     }
 
     private func serverTime(_ response: HTTPURLResponse) -> Date {
