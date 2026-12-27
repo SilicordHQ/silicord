@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.2.0
 
 - List channel messages with typed before, after, and around cursors.
 - Edit message text and retain existing attachments with distinct omitted, null, and value fields. Mention parsing is disabled by default.

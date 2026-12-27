@@ -166,7 +166,7 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
         var request = URLRequest(url: route.url)
         request.httpMethod = method.rawValue
         request.setValue("Bot \(botToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("DiscordBot (https://github.com/itssuross/silicord, 0.1.0)", forHTTPHeaderField: "User-Agent")
+        request.setValue("DiscordBot (https://github.com/itssuross/silicord, 0.2.0)", forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {
             request.httpBody = body.data

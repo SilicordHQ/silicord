@@ -9,7 +9,7 @@ You need Apple Silicon (arm64), macOS 26.6 or later, and an Xcode toolchain with
 In `Package.swift`, add this to the package's `dependencies`:
 
 ```swift
-.package(url: "https://github.com/itssuross/silicord.git", exact: "0.1.0")
+.package(url: "https://github.com/itssuross/silicord.git", exact: "0.2.0")
 ```
 
 Add the library product to your bot target's `dependencies`:
@@ -55,21 +55,20 @@ Provide `DISCORD_BOT_TOKEN` and `DISCORD_TEST_CHANNEL_ID` in the process
 environment using your secret manager or local shell configuration. Do not put
 the token in source or pass it as a command-line argument. With the bot allowed
 to read and send messages in the specified channel and the [Message Content intent](https://docs.discord.com/developers/events/gateway#message-content-intent)
-enabled for it, run `swift run silicord-ping-bot` from a checkout of the `v0.1.0`
-tag. Send `!ping` as a user in
-that channel for a `pong` reply. The example ignores bot and webhook authors
-and closes the Gateway on Ctrl-C or SIGTERM.
+enabled for it, run `swift run silicord-ping-bot` from a checkout of the `v0.2.0`
+tag. Send `!ping` as a user in that channel for a `pong` reply. The example
+ignores bot and webhook authors and closes the Gateway on Ctrl-C or SIGTERM.
 
 ## REST
 
 Use one `DiscordRESTClient` per bot token so its requests share rate-limit state.
-The v0.1.0 release supports bot identity, channel lookup, and single-message
-fetch, plain-text creation, and deletion.
+The client supports bot identity, channel lookup, and single-message fetch,
+plain-text creation, and deletion.
 
-In unreleased v0.2.0 development, `messages(in:cursor:limit:)` fetches a page of
-channel history, newest first. To continue toward older messages, pass the last
-message ID as a `.before` cursor. `pinnedMessages(in:before:limit:)` uses the
-current channel pins endpoint. Pass its `nextCursor` as `before` to continue.
+`messages(in:cursor:limit:)` fetches a page of channel history, newest first.
+To continue toward older messages, pass the last message ID as a `.before`
+cursor. `pinnedMessages(in:before:limit:)` uses the current channel pins
+endpoint. Pass its `nextCursor` as `before` to continue.
 
 Use `editMessage(_:in:with:)` to update text or retain a subset of existing
 attachments. The patch distinguishes omitted fields, explicit nulls, and
