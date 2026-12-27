@@ -5,3 +5,4 @@
 - Initialize the Silicord Swift package for Apple Silicon Macs running macOS 26.6 or later.
 - Establish offline Swift Testing, project policies, and MIT licensing.
 - Add distinct Snowflake types for user, guild, channel, message, application, and role IDs, with decimal string coding and creation timestamps.
+- Add an authenticated Discord v10 REST client with typed routes, JSON bodies and responses, structured API errors, and coordinated rate limits.

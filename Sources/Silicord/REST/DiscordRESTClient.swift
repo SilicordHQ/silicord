@@ -1,0 +1,154 @@
+import Foundation
+
+/// An authenticated, rate-limited client for the Discord v10 HTTP API.
+///
+/// Reuse one client for all requests made with a bot token in the process. Limits
+/// and invalid-request accounting are local to this client, not shared across processes.
+/// Only explicit HTTP 429 responses with usable timing are retried automatically.
+public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+
+    private let botToken: String
+    private let limiter: RESTRateLimiter
+    private let transport: Transport
+
+    /// Creates a client with a bot token, without the `Bot ` prefix.
+    public convenience init(botToken: String) throws {
+        let session = RESTSession()
+        try self.init(botToken: botToken, limiter: RESTRateLimiter()) { request in
+            try await session.data(for: request)
+        }
+    }
+
+    init(botToken: String, limiter: RESTRateLimiter, transport: @escaping Transport) throws {
+        guard !botToken.isEmpty, botToken.utf8.allSatisfy({ (0x21...0x7e).contains($0) }) else {
+            throw DiscordRESTError.invalidToken
+        }
+        self.botToken = botToken
+        self.limiter = limiter
+        self.transport = transport
+    }
+
+    /// Sends an authenticated request and returns the bytes of a successful response.
+    ///
+    /// An empty successful response returns empty data. Non-successful statuses
+    /// throw ``DiscordAPIError``. Cancellation throws `CancellationError`.
+    public func send(
+        _ method: DiscordHTTPMethod, to route: DiscordRoute, body: DiscordRequestBody? = nil
+    ) async throws -> Data {
+        let request = request(method, route: route, body: body)
+        let key = RESTRateLimiter.RouteKey(method: method, template: route.template, major: route.major)
+
+        var retries = 0
+        while true {
+            let admission = try await limiter.acquire(key)
+            if Task.isCancelled {
+                await limiter.abandon(admission, sent: false)
+                throw CancellationError()
+            }
+
+            let (data, response): (Data, URLResponse)
+            do {
+                (data, response) = try await transport(request)
+            } catch {
+                await limiter.abandon(admission, sent: true)
+                let code = (error as? URLError)?.code
+                if Task.isCancelled || error is CancellationError || code == .cancelled {
+                    throw CancellationError()
+                }
+                // Foundation and custom encoders may include request details in their errors.
+                throw DiscordRESTError.transportFailure(code)
+            }
+
+            guard let http = response as? HTTPURLResponse else {
+                await limiter.abandon(admission, sent: true)
+                try Task.checkCancellation()
+                throw DiscordRESTError.nonHTTPResponse
+            }
+            let success = (200..<300).contains(http.statusCode)
+            let payload = success ? nil : try? JSONDecoder().decode(DiscordErrorPayload.self, from: data)
+            let advice = await limiter.complete(admission, response: http, payload: payload)
+            try Task.checkCancellation()
+            if success { return data }
+            if http.statusCode == 429, advice.shouldRetry, retries < 2 {
+                retries += 1
+                continue
+            }
+
+            throw DiscordAPIError(
+                statusCode: http.statusCode,
+                code: payload?.code,
+                message: payload?.message.flatMap { message in
+                    message.range(of: botToken, options: .literal) == nil ? message : nil
+                },
+                retryAfter: advice.delay,
+                rateLimitScope: advice.scope
+            )
+        }
+    }
+
+    /// Sends a request and decodes a nonempty JSON response.
+    ///
+    /// Use ``send(_:to:body:)`` for endpoints that may return no body.
+    public func decode<Response: Decodable>(
+        _ type: Response.Type, method: DiscordHTTPMethod, from route: DiscordRoute, body: DiscordRequestBody? = nil
+    ) async throws -> Response {
+        let data = try await send(method, to: route, body: body)
+        guard !data.isEmpty else { throw DiscordRESTError.emptyResponse }
+        do {
+            return try JSONDecoder().decode(type, from: data)
+        } catch {
+            throw DiscordRESTError.decodingFailed
+        }
+    }
+
+    /// A description that does not disclose credentials.
+    public var description: String { "DiscordRESTClient" }
+
+    /// A description that does not disclose credentials.
+    public var debugDescription: String { description }
+
+    /// Reflection omits all client internals, including credentials.
+    public var customMirror: Mirror { Mirror(self, children: [:], displayStyle: .class) }
+
+    private func request(_ method: DiscordHTTPMethod, route: DiscordRoute, body: DiscordRequestBody?) -> URLRequest {
+        var request = URLRequest(url: route.url)
+        request.httpMethod = method.rawValue
+        request.setValue("Bot \(botToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("DiscordBot (https://github.com/itssuross/silicord, 0.1.0-dev)", forHTTPHeaderField: "User-Agent")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        if let body {
+            request.httpBody = body.data
+            request.setValue(body.contentType, forHTTPHeaderField: "Content-Type")
+        }
+        return request
+    }
+}
+
+private final class RESTSession: Sendable {
+    private let session: URLSession
+
+    init() {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.urlCredentialStorage = nil
+        session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+    }
+
+    deinit { session.invalidateAndCancel() }
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        try await session.data(for: request)
+    }
+}
+
+private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? {
+        // Do not forward a bot credential to redirect targets.
+        nil
+    }
+}
