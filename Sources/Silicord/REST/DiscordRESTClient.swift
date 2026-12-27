@@ -137,7 +137,14 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
     public func decode<Response: Decodable>(
         _ type: Response.Type, method: DiscordHTTPMethod, from route: DiscordRoute, body: DiscordRequestBody? = nil
     ) async throws -> Response {
-        let data = try await send(method, to: route, body: body)
+        try await decode(type, method: method, from: route, body: body, auditLogReason: nil)
+    }
+
+    func decode<Response: Decodable>(
+        _ type: Response.Type, method: DiscordHTTPMethod, from route: DiscordRoute, body: DiscordRequestBody? = nil,
+        auditLogReason: String?
+    ) async throws -> Response {
+        let data = try await send(method, to: route, body: body, auditLogReason: auditLogReason)
         guard !data.isEmpty else { throw DiscordRESTError.emptyResponse }
         do {
             return try JSONDecoder().decode(type, from: data)

@@ -45,6 +45,10 @@ public struct DiscordRoute: Sendable {
     /// Throws for missing or unsafe path components, including traversal components,
     /// path separators, and control characters. The host and API version are fixed.
     public init(_ path: [Segment], query: [URLQueryItem] = []) throws {
+        try self.init(path, query: query, allowingEmojiFormatScalars: false)
+    }
+
+    init(_ path: [Segment], query: [URLQueryItem], allowingEmojiFormatScalars: Bool) throws {
         guard !path.isEmpty else { throw DiscordRESTError.invalidRoute }
 
         var template: [TemplateSegment] = []
@@ -71,7 +75,12 @@ public struct DiscordRoute: Sendable {
 
             guard !value.isEmpty, value != ".", value != "..",
                   !value.utf8.contains(0x2f), !value.utf8.contains(0x5c),
-                  value.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }),
+                  value.unicodeScalars.allSatisfy({ scalar in
+                      if !CharacterSet.controlCharacters.contains(scalar) { return true }
+                      // Foundation classifies the zero-width joiner and emoji tags as controls.
+                      return allowingEmojiFormatScalars
+                          && (scalar.value == 0x200D || (0xE0020...0xE007F).contains(scalar.value))
+                  }),
                   let component = value.addingPercentEncoding(withAllowedCharacters: pathCharacters) else {
                 throw DiscordRESTError.invalidRoute
             }

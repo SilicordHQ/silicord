@@ -47,6 +47,29 @@ two-week cutoff. Bulk deletion, pinning, and unpinning accept an optional
 audit-log reason. Discord determines permissions and channel eligibility.
 All typed operations use the same REST rate limiter.
 
+### Reactions and custom emojis
+
+Pass a ``DiscordReactionEmoji`` with raw Unicode, such as `.unicode("❤️")`, or
+a custom emoji name and ``EmojiID``. Do not pass percent escapes or Discord
+message markup. ``DiscordCustomEmoji/reactionEmoji`` supplies the name and ID
+from a guild or application emoji. Use `createReaction` and `deleteOwnReaction`
+for the bot's reactions, `deleteUserReaction` for a specific user, and
+`deleteAllReactions` to clear a message or a single emoji. Discord enforces
+permissions for each operation.
+
+Use ``DiscordRESTClient/reactionUsers(for:on:in:type:after:limit:)`` for a page
+of users. To continue, pass the last user's ID as `after` and keep the same
+emoji and reaction type. Discord defaults to 25 users who reacted normally.
+
+Use the guild and application emoji APIs to manage custom emojis. Upload an
+already-encoded 128×128 image as ``DiscordEmojiImage``. Silicord enforces the
+256 KiB raw file limit and builds a typed data URI. It does not decode or
+resize images. Guild emoji creation takes a role allowlist, and modification
+can omit roles, send null, or replace the list, including with an empty list.
+Application emoji updates accept only a name. Guild emoji operations share
+one in-flight slot and cooldown per guild because Discord's quota headers for
+these routes may be inaccurate.
+
 ## Topics
 
 ### Clients and events
@@ -66,3 +89,12 @@ All typed operations use the same REST rate limiter.
 - ``DiscordPinnedMessagePage``
 - ``DiscordMessagePin``
 - ``DiscordPinCursor``
+
+### Reactions and emojis
+
+- ``DiscordReactionEmoji``
+- ``DiscordReactionType``
+- ``DiscordCustomEmoji``
+- ``DiscordEmojiImage``
+- ``DiscordGuildEmojiRoles``
+- ``DiscordEmojiRequestError``

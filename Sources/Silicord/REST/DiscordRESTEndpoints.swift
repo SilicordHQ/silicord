@@ -139,7 +139,7 @@ extension DiscordRESTClient {
         messagesPath(id) + [.literal("pins")]
     }
 
-    private func messagesPath(_ id: ChannelID) -> [DiscordRoute.Segment] {
+    func messagesPath(_ id: ChannelID) -> [DiscordRoute.Segment] {
         channelPath(id) + [.literal("messages")]
     }
 

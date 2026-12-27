@@ -5,6 +5,8 @@
 - List channel messages with typed before, after, and around cursors.
 - Edit message text and retain existing attachments with distinct omitted, null, and value fields. Mention parsing is disabled by default.
 - Bulk-delete recent messages, pin and unpin messages, and page through the current Discord channel pins endpoint.
+- Add, remove, and list message reactions using Unicode or custom emojis, with typed pagination for normal and burst reacting users.
+- List, fetch, upload, modify, and delete guild and application emojis. Preserve animation metadata and coordinate guild emoji cooldowns per guild.
 
 ## v0.1.0
 

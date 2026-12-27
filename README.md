@@ -78,6 +78,17 @@ default. Use `pinMessage`, `unpinMessage`, and `bulkDeleteMessages` for channel
 moderation. Bulk deletion requires 2 to 100 distinct recent messages in a guild
 channel. Discord remains authoritative for permissions and message validity.
 
+Use `createReaction`, `deleteOwnReaction`, `deleteUserReaction`, and
+`deleteAllReactions` to manage reactions. Pass raw Unicode or a custom emoji's
+name and `EmojiID`; the client handles URL encoding. `reactionUsers` lists
+normal or burst reactions. Pass the last user's ID as `after` to continue.
+
+The guild and application emoji APIs list, fetch, upload, modify, and delete
+custom emojis. `DiscordEmojiImage` accepts encoded JPEG, PNG, GIF, WebP, or AVIF
+data up to 256 KiB and does not resize or transcode it. Discord validates the
+image and permissions. Only guild emoji mutations support role restrictions
+and audit-log reasons.
+
 For other Discord v10 operations, including edit uploads, embeds, components,
 and flags, build a `DiscordRoute` from fixed literals and parameters and mark
 top-level channel, guild, and webhook IDs as `.majorParameter`. Use `send` for

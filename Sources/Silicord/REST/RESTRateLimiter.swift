@@ -37,6 +37,7 @@ actor RESTRateLimiter {
     private enum BucketKey: Hashable {
         case provisional(RouteKey)
         case named(String, major: [String])
+        case guildEmoji(String)
     }
 
     private struct Window {
@@ -137,8 +138,10 @@ actor RESTRateLimiter {
     func complete(
         _ id: UUID, response: HTTPURLResponse, payload: DiscordErrorPayload?
     ) -> RetryAdvice {
-        let advice = advice(for: response, payload: payload)
-        guard let flight = flights.removeValue(forKey: id) else { return advice }
+        let flight = flights.removeValue(forKey: id)
+        let trustQuota: Bool = if case .guildEmoji? = flight?.bucket { false } else { true }
+        let advice = advice(for: response, payload: payload, trustQuota: trustQuota)
+        guard let flight else { return advice }
         let now = clock.now()
 
         if response.statusCode == 401 { authenticationRejected = true }
@@ -149,6 +152,14 @@ actor RESTRateLimiter {
 
         if response.statusCode == 429, advice.scope == .global {
             globalUntil = later(globalUntil, cooldown(for: advice, from: now))
+        } else if !trustQuota {
+            // Discord documents per-guild emoji limits with unreliable quota headers.
+            // Keep one probe in flight per guild and share the observed cooldown.
+            if response.statusCode == 429 {
+                var bucket = buckets[flight.bucket, default: Bucket()]
+                bucket.blockedUntil = later(bucket.blockedUntil, cooldown(for: advice, from: now))
+                buckets[flight.bucket] = bucket
+            }
         } else {
             observe(response, flight: flight, advice: advice, now: now)
         }
@@ -162,7 +173,7 @@ actor RESTRateLimiter {
         // A reply without a bucket ID cannot move quota or a cooldown onto
         // a newer binding. A provisional flight can use a subsequently learned ID.
         var key = switch flight.bucket {
-        case .named: flight.bucket
+        case .named, .guildEmoji: flight.bucket
         case .provisional: previous
         }
         var rebound = false
@@ -263,6 +274,11 @@ actor RESTRateLimiter {
     }
 
     private func key(for route: RouteKey) -> BucketKey {
+        if route.template.first == .literal("guilds"),
+           route.template.starts(with: [.literal("guilds"), .majorParameter, .literal("emojis")]),
+           let guild = route.major.first {
+            return .guildEmoji(guild)
+        }
         guard let binding = bindings[route] else { return .provisional(route) }
         return .named(binding.name, major: route.major)
     }
@@ -400,7 +416,9 @@ actor RESTRateLimiter {
         drain()
     }
 
-    private func advice(for response: HTTPURLResponse, payload: DiscordErrorPayload?) -> RetryAdvice {
+    private func advice(
+        for response: HTTPURLResponse, payload: DiscordErrorPayload?, trustQuota: Bool
+    ) -> RetryAdvice {
         guard response.statusCode == 429 else { return RetryAdvice(delay: nil, scope: nil) }
         var scope = header("X-RateLimit-Scope", in: response).flatMap {
             DiscordRateLimitScope(rawValue: $0.lowercased())
@@ -413,7 +431,7 @@ actor RESTRateLimiter {
         }
         let specified = later(retryHeader, seconds(payload?.retryAfter))
         return RetryAdvice(
-            delay: specified ?? (scope == .global ? nil : resetDelay(in: response)), scope: scope
+            delay: specified ?? (!trustQuota || scope == .global ? nil : resetDelay(in: response)), scope: scope
         )
     }
 

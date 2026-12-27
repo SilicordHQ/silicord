@@ -82,6 +82,8 @@ public enum SnowflakeKind {
     public enum Message {}
     /// The kind of an attachment identifier.
     public enum Attachment {}
+    /// The kind of a custom emoji identifier.
+    public enum Emoji {}
     /// The kind of an application identifier.
     public enum Application {}
     /// The kind of a role identifier.
@@ -100,6 +102,8 @@ public typealias ChannelID = Snowflake<SnowflakeKind.Channel>
 public typealias MessageID = Snowflake<SnowflakeKind.Message>
 /// A Discord attachment identifier.
 public typealias AttachmentID = Snowflake<SnowflakeKind.Attachment>
+/// A Discord custom emoji identifier. Unicode emoji have no Snowflake ID.
+public typealias EmojiID = Snowflake<SnowflakeKind.Emoji>
 /// A Discord application identifier.
 public typealias ApplicationID = Snowflake<SnowflakeKind.Application>
 /// A Discord role identifier.
