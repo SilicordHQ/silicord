@@ -1,10 +1,22 @@
 # Silicord
 
-Silicord is a Swift-native Discord bot framework in development for Apple Silicon Macs. It provides typed Snowflake identifiers, a bot-authenticated REST client, and a single-connection Discord Gateway v10 client.
+Silicord is a Swift library for Discord bots on Apple Silicon Macs. It provides typed Snowflake identifiers, a bot-authenticated REST client, and a single-connection Discord Gateway v10 client. Silicord is pre-1.0, and its public API may evolve in future minor releases.
 
-Use one `DiscordRESTClient` per bot token so its requests share rate-limit state. Build a `DiscordRoute` from fixed literals and parameters; mark top-level channel, guild, and webhook IDs as `.majorParameter`. Use `send` for raw or empty responses and `decode` for JSON. Non-successful HTTP responses throw `DiscordAPIError`.
+## Install with SwiftPM
 
-For typed operations, use `currentUser()`, `channel(_:)`, `message(_:in:)`, `createMessage(_:in:allowedMentions:)`, or `deleteMessage(_:in:)`. Message creation supports plain text and suppresses all mention categories unless you opt in.
+You need Apple Silicon (arm64), macOS 26.6 or later, and an Xcode toolchain with Swift 6.4 or later. Set your package's minimum macOS version to 26.6 or later.
+
+In `Package.swift`, add this to the package's `dependencies`:
+
+```swift
+.package(url: "https://github.com/itssuross/silicord.git", exact: "0.1.0")
+```
+
+Add the library product to your bot target's `dependencies`:
+
+```swift
+.product(name: "Silicord", package: "silicord")
+```
 
 ## Bot client
 
@@ -13,11 +25,18 @@ Create it with a bot token or an existing REST client. Use `client.rest` and
 `client.gateway` to access the lower-level APIs.
 
 ```swift
-let client = try DiscordClient(botToken: token, intents: [.guildMessages, .messageContent])
-try await client.withEvents { events in
-    for try await event in events {
-        if case .messageCreate(let received) = event.payload {
-            handleMessage(received.message, guild: received.guildID)
+import Silicord
+
+func runPingBot(token: String, channel: ChannelID) async throws {
+    let client = try DiscordClient(botToken: token, intents: [.guildMessages, .messageContent])
+    try await client.withEvents { events in
+        for try await event in events {
+            guard case .messageCreate(let received) = event.payload,
+                  received.message.channelID == channel,
+                  case .user = received.message.author.id,
+                  received.message.author.isBot != true,
+                  received.message.content == "!ping" else { continue }
+            _ = try await client.rest.createMessage("pong", in: channel)
         }
     }
 }
@@ -36,9 +55,20 @@ Provide `DISCORD_BOT_TOKEN` and `DISCORD_TEST_CHANNEL_ID` in the process
 environment using your secret manager or local shell configuration. Do not put
 the token in source or pass it as a command-line argument. With the bot allowed
 to read and send messages in the specified channel and the [Message Content intent](https://docs.discord.com/developers/events/gateway#message-content-intent)
-enabled for it, run `swift run silicord-ping-bot`. Send `!ping` as a user in
+enabled for it, run `swift run silicord-ping-bot` from a checkout of the `v0.1.0`
+tag. Send `!ping` as a user in
 that channel for a `pong` reply. The example ignores bot and webhook authors
 and closes the Gateway on Ctrl-C or SIGTERM.
+
+## REST
+
+Use one `DiscordRESTClient` per bot token so its requests share rate-limit state.
+Typed operations cover the current bot user, channel lookup, and message fetch,
+creation, and deletion. Message creation supports plain text and suppresses
+mentions by default. For other Discord v10 endpoints, build a `DiscordRoute`
+from fixed literals and parameters and mark top-level channel, guild, and
+webhook IDs as `.majorParameter`. Use `send` for raw or empty responses and
+`decode` for JSON. Non-successful HTTP responses throw `DiscordAPIError`.
 
 ## Gateway
 
@@ -76,13 +106,14 @@ session requires a fresh Identify. Retries stop after 12 consecutive failures
 without sustained health. Identify limits are coordinated only within one
 REST client. Do not run competing clients for the same bot.
 
-This foundation supports one unsharded connection with uncompressed JSON.
-It does not persist sessions or implement compression, ETF, sharding, or voice.
+## Current limitations
 
-## Requirements
+Only one unsharded Gateway connection using uncompressed JSON is supported.
+Sessions are not persisted. Compression, ETF, sharding, and voice are not
+implemented. Typed REST operations and dispatches cover only the subset
+described above. REST rate-limit coordination does not span processes.
 
-- Apple Silicon (arm64) and macOS 26.6 or later
-- Xcode with Swift 6.4 or later
+## Verification
 
 Run `swift test` from the repository root. The current tests run offline and require no credentials.
 See [release verification](Docs/ReleaseVerification.md) for offline benchmarks,

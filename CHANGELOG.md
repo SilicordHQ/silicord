@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.1.0
 
 - Initialize the Silicord Swift package for Apple Silicon Macs running macOS 26.6 or later.
 - Establish offline Swift Testing, project policies, and MIT licensing.
