@@ -22,12 +22,30 @@ local buffer loss, even before the first consumed event. Resume does not
 recover those drops. A malformed typed payload still occupies its original
 place in the stream. Rebuild any state that depended on missing data.
 
-### Sending and deleting messages
+### Working with messages
 
-Call `client.rest.createMessage(_:in:allowedMentions:)` to send plain text.
-All mentions are suppressed by default. Use `client.rest.deleteMessage(_:in:)`
-to delete one message by its typed identifier and channel. Discord may reject
-the operation if the bot lacks permission.
+Use `createMessage(_:in:allowedMentions:)` to send plain text and
+`editMessage(_:in:with:)` to edit text or retain existing attachments. Both
+suppress mention parsing by default. In a ``DiscordMessageEdit``, `.omitted`
+skips a key, `.null` sends JSON null, and `.value` sends the value as supplied.
+For example, `.value([])` for retained attachments removes all attachments.
+Discord validates the resulting message, so clearing its text can fail if
+nothing would remain. For uploads, embeds, components, or flags, use the
+low-level route API with your own payload.
+
+`messages(in:cursor:limit:)` returns one page of newest-first messages. Pass
+the last message ID as `.before` to continue toward older messages.
+`pinnedMessages(in:before:limit:)` returns a ``DiscordPinnedMessagePage``.
+Use its ``DiscordPinnedMessagePage/nextCursor`` to continue. The cursor
+preserves Discord's pin timestamp exactly, without reconstructing it from a
+Foundation date or from the message's creation time.
+
+`deleteMessage(_:in:)` deletes one message by ID. `bulkDeleteMessages` requires
+2 to 100 distinct message IDs from a guild channel. The local age check uses
+the Snowflake creation time and the local clock; Discord applies its own
+two-week cutoff. Bulk deletion, pinning, and unpinning accept an optional
+audit-log reason. Discord determines permissions and channel eligibility.
+All typed operations use the same REST rate limiter.
 
 ## Topics
 
@@ -38,3 +56,13 @@ the operation if the bot lacks permission.
 - ``DiscordGatewayConnection``
 - ``DiscordGatewayIntents``
 - ``DiscordGatewayEvent``
+
+### Message operations
+
+- ``DiscordMessageCursor``
+- ``DiscordMessageEdit``
+- ``DiscordMessageEditField``
+- ``DiscordMessageRequestError``
+- ``DiscordPinnedMessagePage``
+- ``DiscordMessagePin``
+- ``DiscordPinCursor``

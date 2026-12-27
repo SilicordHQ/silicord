@@ -76,7 +76,7 @@ actor RESTRateLimiter {
         let continuation: CheckedContinuation<UUID, any Error>
     }
 
-    private let clock: RESTClock
+    let clock: RESTClock
     private let policy: Policy
     private var bindings: [RouteKey: Binding] = [:]
     private var buckets: [BucketKey: Bucket] = [:]

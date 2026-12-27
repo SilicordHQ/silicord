@@ -125,8 +125,8 @@ public struct DiscordMessage: Decodable, Equatable, Sendable {
         id = try fields.decode(MessageID.self, forKey: .id)
         channelID = try fields.decode(ChannelID.self, forKey: .channelID)
         content = try fields.decode(String.self, forKey: .content)
-        timestamp = try fields.decode(Timestamp.self, forKey: .timestamp).value
-        editedTimestamp = try fields.decode(Timestamp?.self, forKey: .editedTimestamp)?.value
+        timestamp = try fields.decode(DiscordTimestamp.self, forKey: .timestamp).value
+        editedTimestamp = try fields.decode(DiscordTimestamp?.self, forKey: .editedTimestamp)?.value
         type = try fields.decode(Int.self, forKey: .type)
         isPinned = try fields.decode(Bool.self, forKey: .isPinned)
         isTTS = try fields.decode(Bool.self, forKey: .isTTS)
@@ -146,18 +146,27 @@ public struct DiscordMessage: Decodable, Equatable, Sendable {
             isBot: try authorFields.decodeIfPresent(Bool.self, forKey: .isBot)
         )
     }
+}
 
-    private struct Timestamp: Decodable {
-        let value: Date
+struct DiscordTimestamp: Decodable {
+    let text: String
+    let value: Date
 
-        init(from decoder: any Decoder) throws {
-            let field = try decoder.singleValueContainer()
-            let text = try field.decode(String.self)
-            let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
-            guard let date = (try? fractional.parse(text)) ?? (try? Date.ISO8601FormatStyle().parse(text)) else {
-                throw DecodingError.dataCorruptedError(in: field, debugDescription: "Expected an ISO 8601 timestamp.")
-            }
-            value = date
+    init?(_ text: String) {
+        let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        guard let date = (try? fractional.parse(text)) ?? (try? Date.ISO8601FormatStyle().parse(text)) else {
+            return nil
         }
+        self.text = text
+        value = date
+    }
+
+    init(from decoder: any Decoder) throws {
+        let field = try decoder.singleValueContainer()
+        let text = try field.decode(String.self)
+        guard let timestamp = Self(text) else {
+            throw DecodingError.dataCorruptedError(in: field, debugDescription: "Expected an ISO 8601 timestamp.")
+        }
+        self = timestamp
     }
 }

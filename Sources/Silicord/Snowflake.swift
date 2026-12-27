@@ -80,6 +80,8 @@ public enum SnowflakeKind {
     public enum Channel {}
     /// The kind of a message identifier.
     public enum Message {}
+    /// The kind of an attachment identifier.
+    public enum Attachment {}
     /// The kind of an application identifier.
     public enum Application {}
     /// The kind of a role identifier.
@@ -96,6 +98,8 @@ public typealias GuildID = Snowflake<SnowflakeKind.Guild>
 public typealias ChannelID = Snowflake<SnowflakeKind.Channel>
 /// A Discord message identifier.
 public typealias MessageID = Snowflake<SnowflakeKind.Message>
+/// A Discord attachment identifier.
+public typealias AttachmentID = Snowflake<SnowflakeKind.Attachment>
 /// A Discord application identifier.
 public typealias ApplicationID = Snowflake<SnowflakeKind.Application>
 /// A Discord role identifier.

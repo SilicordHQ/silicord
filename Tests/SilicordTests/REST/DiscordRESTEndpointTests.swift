@@ -11,7 +11,7 @@ import Testing
         {"id":"200","type":901,"guild_id":"300","name":"fixture-channel","topic":null,
          "last_message_id":"400","position":1,"permission_overwrites":[]}
         """
-    private static let message = """
+    static let message = """
         {"id":"400","channel_id":"200","author":{"id":"100","username":"fixture-bot",
          "discriminator":"0","avatar":null,"global_name":null,"bot":true},
          "content":"hello","timestamp":"2026-12-27T09:00:00.125000+00:00","edited_timestamp":null,

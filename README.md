@@ -63,12 +63,26 @@ and closes the Gateway on Ctrl-C or SIGTERM.
 ## REST
 
 Use one `DiscordRESTClient` per bot token so its requests share rate-limit state.
-Typed operations cover the current bot user, channel lookup, and message fetch,
-creation, and deletion. Message creation supports plain text and suppresses
-mentions by default. For other Discord v10 endpoints, build a `DiscordRoute`
-from fixed literals and parameters and mark top-level channel, guild, and
-webhook IDs as `.majorParameter`. Use `send` for raw or empty responses and
-`decode` for JSON. Non-successful HTTP responses throw `DiscordAPIError`.
+The v0.1.0 release supports bot identity, channel lookup, and single-message
+fetch, plain-text creation, and deletion.
+
+In unreleased v0.2.0 development, `messages(in:cursor:limit:)` fetches a page of
+channel history, newest first. To continue toward older messages, pass the last
+message ID as a `.before` cursor. `pinnedMessages(in:before:limit:)` uses the
+current channel pins endpoint. Pass its `nextCursor` as `before` to continue.
+
+Use `editMessage(_:in:with:)` to update text or retain a subset of existing
+attachments. The patch distinguishes omitted fields, explicit nulls, and
+empty values. Creating and editing messages suppress mention parsing by
+default. Use `pinMessage`, `unpinMessage`, and `bulkDeleteMessages` for channel
+moderation. Bulk deletion requires 2 to 100 distinct recent messages in a guild
+channel. Discord remains authoritative for permissions and message validity.
+
+For other Discord v10 operations, including edit uploads, embeds, components,
+and flags, build a `DiscordRoute` from fixed literals and parameters and mark
+top-level channel, guild, and webhook IDs as `.majorParameter`. Use `send` for
+raw or empty responses and `decode` for JSON. Non-successful HTTP responses
+throw `DiscordAPIError`.
 
 ## Gateway
 

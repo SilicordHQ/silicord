@@ -1,0 +1,122 @@
+import Foundation
+
+/// A single position in a channel's message history.
+public enum DiscordMessageCursor: Sendable {
+    /// Fetch messages older than this ID.
+    case before(MessageID)
+    /// Fetch messages newer than this ID.
+    case after(MessageID)
+    /// Fetch messages around this ID.
+    case around(MessageID)
+
+    var queryItem: URLQueryItem {
+        switch self {
+        case .before(let id): URLQueryItem(name: "before", value: id.description)
+        case .after(let id): URLQueryItem(name: "after", value: id.description)
+        case .around(let id): URLQueryItem(name: "around", value: id.description)
+        }
+    }
+}
+
+/// The three wire states of an optional, nullable message edit field.
+public enum DiscordMessageEditField<Value: Sendable>: Sendable {
+    /// Do not send this key. Discord applies the field's omission behavior.
+    case omitted
+    /// Send a JSON null.
+    case null
+    /// Send the supplied value, including an empty string or array.
+    case value(Value)
+
+    fileprivate func encode<Key: CodingKey, Encoded: Encodable>(
+        into fields: inout KeyedEncodingContainer<Key>, forKey key: Key, transform: (Value) -> Encoded
+    ) throws {
+        switch self {
+        case .omitted: break
+        case .null: try fields.encodeNil(forKey: key)
+        case .value(let value): try fields.encode(transform(value), forKey: key)
+        }
+    }
+}
+
+/// A JSON message edit for text and existing attachments.
+public struct DiscordMessageEdit: Encodable, Sendable {
+    /// Text to replace or clear. Omission leaves the text unchanged.
+    public let content: DiscordMessageEditField<String>
+    /// Mention categories Discord may parse. An empty set disables all parsing.
+    ///
+    /// Use omission or null only if you intend to defer to Discord's defaults.
+    /// Discord does not inherit the mention policy used to create the message.
+    public let allowedMentions: DiscordMessageEditField<Set<DiscordMentionType>>
+    /// The complete list of attachment IDs to retain. Omit to leave attachments
+    /// unchanged; send an empty array to explicitly remove them all.
+    public let retainedAttachments: DiscordMessageEditField<[AttachmentID]>
+
+    /// Creates an edit that leaves text and attachments unchanged unless supplied.
+    /// Mention parsing is disabled by default.
+    public init(
+        content: DiscordMessageEditField<String> = .omitted,
+        allowedMentions: DiscordMessageEditField<Set<DiscordMentionType>> = .value([]),
+        retainedAttachments: DiscordMessageEditField<[AttachmentID]> = .omitted
+    ) {
+        self.content = content
+        self.allowedMentions = allowedMentions
+        self.retainedAttachments = retainedAttachments
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case content, attachments
+        case allowedMentions = "allowed_mentions"
+    }
+
+    private struct RetainedAttachment: Encodable {
+        let id: AttachmentID
+    }
+
+    /// Encodes the supplied fields using Discord's JSON edit format.
+    public func encode(to encoder: any Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try content.encode(into: &fields, forKey: .content) { $0 }
+        try allowedMentions.encode(into: &fields, forKey: .allowedMentions, transform: DiscordMentionPolicy.init)
+        try retainedAttachments.encode(into: &fields, forKey: .attachments) { ids in
+            ids.map { RetainedAttachment(id: $0) }
+        }
+    }
+}
+
+struct DiscordMentionPolicy: Encodable {
+    let parse: [DiscordMentionType]
+
+    init(_ categories: Set<DiscordMentionType>) {
+        parse = categories.sorted { $0.rawValue < $1.rawValue }
+    }
+}
+
+/// A local validation failure for a message operation.
+public enum DiscordMessageRequestError: Error, Equatable, Sendable {
+    /// A message page limit must be in 1...100.
+    case invalidMessageLimit
+    /// A pin page limit must be in 1...50.
+    case invalidPinLimit
+    /// A bulk deletion must contain 2...100 message IDs.
+    case invalidBulkDeleteCount
+    /// A bulk deletion must not repeat any message ID.
+    case duplicateMessageIDs
+    /// A message was created more than two weeks before the local time.
+    case messageTooOld
+    /// An audit-log reason must contain 1...512 characters before URL encoding.
+    case invalidAuditLogReason
+}
+
+struct BulkDeleteMessagesPayload: Encodable {
+    let messages: [MessageID]
+
+    init(_ messages: [MessageID], now: Date) throws {
+        guard (2...100).contains(messages.count) else { throw DiscordMessageRequestError.invalidBulkDeleteCount }
+        guard Set(messages).count == messages.count else { throw DiscordMessageRequestError.duplicateMessageIDs }
+        let cutoff = now.addingTimeInterval(-14 * 24 * 60 * 60)
+        guard messages.allSatisfy({ $0.creationDate >= cutoff }) else {
+            throw DiscordMessageRequestError.messageTooOld
+        }
+        self.messages = messages
+    }
+}

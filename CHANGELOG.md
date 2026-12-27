@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- List channel messages with typed before, after, and around cursors.
+- Edit message text and retain existing attachments with distinct omitted, null, and value fields. Mention parsing is disabled by default.
+- Bulk-delete recent messages, pin and unpin messages, and page through the current Discord channel pins endpoint.
+
 ## v0.1.0
 
 - Initialize the Silicord Swift package for Apple Silicon Macs running macOS 26.6 or later.

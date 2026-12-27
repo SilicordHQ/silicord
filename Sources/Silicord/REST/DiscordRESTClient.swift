@@ -9,7 +9,7 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
     typealias Transport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
 
     private let botToken: String
-    private let limiter: RESTRateLimiter
+    let limiter: RESTRateLimiter
     private let transport: Transport
     private let gatewayAdmission = GatewayAdmission()
 
@@ -63,7 +63,24 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
     public func send(
         _ method: DiscordHTTPMethod, to route: DiscordRoute, body: DiscordRequestBody? = nil
     ) async throws -> Data {
-        let request = request(method, route: route, body: body)
+        try await send(method, to: route, body: body, auditLogReason: nil)
+    }
+
+    func send(
+        _ method: DiscordHTTPMethod, to route: DiscordRoute, body: DiscordRequestBody? = nil,
+        auditLogReason: String?
+    ) async throws -> Data {
+        var request = request(method, route: route, body: body)
+        if let auditLogReason {
+            let unreserved = CharacterSet(
+                charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~"
+            )
+            guard !auditLogReason.isEmpty, auditLogReason.unicodeScalars.dropFirst(512).isEmpty,
+                  let encoded = auditLogReason.addingPercentEncoding(withAllowedCharacters: unreserved) else {
+                throw DiscordMessageRequestError.invalidAuditLogReason
+            }
+            request.setValue(encoded, forHTTPHeaderField: "X-Audit-Log-Reason")
+        }
         let key = RESTRateLimiter.RouteKey(method: method, template: route.template, major: route.major)
 
         var retries = 0
