@@ -79,6 +79,8 @@ public struct DiscordMessage: Decodable, Equatable, Sendable {
         public let username: String
         /// The author's avatar hash, when set.
         public let avatar: String?
+        /// Whether Discord marks the author as a bot, when supplied.
+        public let isBot: Bool?
     }
 
     /// The message identifier.
@@ -114,6 +116,7 @@ public struct DiscordMessage: Decodable, Equatable, Sendable {
 
     private enum AuthorKeys: String, CodingKey {
         case id, username, avatar
+        case isBot = "bot"
     }
 
     /// Decodes the message object, including Discord's ISO 8601 timestamps.
@@ -139,7 +142,8 @@ public struct DiscordMessage: Decodable, Equatable, Sendable {
         author = Author(
             id: authorID,
             username: try authorFields.decode(String.self, forKey: .username),
-            avatar: try authorFields.decode(String?.self, forKey: .avatar)
+            avatar: try authorFields.decode(String?.self, forKey: .avatar),
+            isBot: try authorFields.decodeIfPresent(Bool.self, forKey: .isBot)
         )
     }
 

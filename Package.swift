@@ -6,6 +6,7 @@ let package = Package(
     name: "Silicord",
     platforms: [.macOS("26.6")],
     products: [
+        .executable(name: "silicord-ping-bot", targets: ["SilicordPingBot"]),
         .library(name: "Silicord", targets: ["Silicord"]),
         .executable(name: "silicord-rest-smoke", targets: ["SilicordRESTSmoke"]),
         .executable(name: "silicord-gateway-smoke", targets: ["SilicordGatewaySmoke"]),
@@ -15,6 +16,7 @@ let package = Package(
         .target(name: "SilicordSmokeSupport", dependencies: ["Silicord"]),
         .executableTarget(name: "SilicordRESTSmoke", dependencies: ["Silicord", "SilicordSmokeSupport"]),
         .executableTarget(name: "SilicordGatewaySmoke", dependencies: ["Silicord", "SilicordSmokeSupport"]),
+        .executableTarget(name: "SilicordPingBot", dependencies: ["Silicord", "SilicordSmokeSupport"]),
         .testTarget(name: "SilicordTests", dependencies: ["Silicord"]),
     ],
     swiftLanguageModes: [.v6]

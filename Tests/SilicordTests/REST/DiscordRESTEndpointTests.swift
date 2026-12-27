@@ -55,6 +55,7 @@ import Testing
         #expect(message.id == MessageID(rawValue: 400))
         #expect(message.channelID == ChannelID(rawValue: 200))
         #expect(message.author.id == .user(UserID(rawValue: 100)))
+        #expect(message.author.isBot == true)
         #expect(message.content == "hello")
         #expect(message.type == 902)
         #expect(message.timestamp.timeIntervalSince1970 == 1_798_362_000.125)
@@ -141,13 +142,30 @@ import Testing
         #expect(failure?.code == 50013)
     }
 
+    @Test func deletesOneMessageWithAnEmptySuccessResponse() async throws {
+        let client = try mock(method: .delete, path: "/api/v10/channels/200/messages/400", status: 204, response: "")
+        try await client.deleteMessage(.init(rawValue: 400), in: .init(rawValue: 200))
+    }
+
+    @Test func deletionPreservesDiscordErrors() async throws {
+        let client = try mock(
+            method: .delete, path: "/api/v10/channels/200/messages/400", status: 404,
+            response: #"{"code":10008,"message":"Unknown Message"}"#
+        )
+        let error = await #expect(throws: DiscordAPIError.self) {
+            try await client.deleteMessage(.init(rawValue: 400), in: .init(rawValue: 200))
+        }
+        #expect(error?.statusCode == 404)
+        #expect(error?.code == 10008)
+    }
+
     private func mock(
         method: DiscordHTTPMethod, path: String, status: Int = 200, response: String
     ) throws -> DiscordRESTClient {
         try DiscordRESTClient(botToken: fixtureToken, limiter: RESTRateLimiter()) { request in
             #expect(request.httpMethod == method.rawValue)
             #expect(request.url?.absoluteString == "https://discord.com" + path)
-            if method == .get { #expect(request.httpBody == nil) }
+            if method == .get || method == .delete { #expect(request.httpBody == nil) }
             return try httpResponse(request.url, status: status, body: response)
         }
     }

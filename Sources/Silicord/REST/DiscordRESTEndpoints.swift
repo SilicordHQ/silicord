@@ -35,6 +35,15 @@ extension DiscordRESTClient {
         return try await decode(DiscordMessage.self, method: .get, from: route)
     }
 
+    /// Deletes one message by ID, accepting Discord's empty success response.
+    ///
+    /// Deleting another author's message in a guild channel requires Manage Messages.
+    /// Non-successful responses, including Unknown Message, throw ``DiscordAPIError``.
+    public func deleteMessage(_ id: MessageID, in channel: ChannelID) async throws {
+        let route = try DiscordRoute(channelPath(channel) + [.literal("messages"), .parameter(id.description)])
+        _ = try await send(.delete, to: route)
+    }
+
     /// Creates a plain-text message without altering the supplied content.
     ///
     /// By default Discord is told not to parse any mention categories. Opt in only

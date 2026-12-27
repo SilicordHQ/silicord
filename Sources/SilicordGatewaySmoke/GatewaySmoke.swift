@@ -6,8 +6,25 @@ import SilicordSmokeSupport
 @main
 struct GatewaySmoke {
     static func main() async {
+        if CommandLine.arguments.dropFirst().elementsEqual(["--live", "--round-trip"]) {
+            do {
+                try await withShutdownSignals { try await MessageRoundTrip.run() }
+                print("Discord message round trip passed: READY, create, MESSAGE_CREATE, fetch, and deletion verified.")
+            } catch let error as SmokeConfiguration.Error {
+                fail(error.message)
+            } catch let error as MessageRoundTrip.Failure {
+                fail(error.message)
+            } catch let error as DiscordAPIError {
+                fail("Discord rejected a message round-trip request (HTTP \(error.statusCode)).")
+            } catch is CancellationError {
+                fail("The message round trip was cancelled.")
+            } catch {
+                fail("The message round trip failed.")
+            }
+            return
+        }
         guard CommandLine.arguments.dropFirst().elementsEqual(["--live"]) else {
-            fail("Usage from the repository root: swift run silicord-gateway-smoke --live")
+            fail("Usage from the repository root: swift run silicord-gateway-smoke --live [--round-trip]")
         }
 
         do {

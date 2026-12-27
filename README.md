@@ -4,42 +4,47 @@ Silicord is a Swift-native Discord bot framework in development for Apple Silico
 
 Use one `DiscordRESTClient` per bot token so its requests share rate-limit state. Build a `DiscordRoute` from fixed literals and parameters; mark top-level channel, guild, and webhook IDs as `.majorParameter`. Use `send` for raw or empty responses and `decode` for JSON. Non-successful HTTP responses throw `DiscordAPIError`.
 
-For typed operations, use `currentUser()`, `channel(_:)`, `message(_:in:)`, or `createMessage(_:in:allowedMentions:)`. Message creation supports plain text and suppresses all mention categories unless you opt in.
+For typed operations, use `currentUser()`, `channel(_:)`, `message(_:in:)`, `createMessage(_:in:allowedMentions:)`, or `deleteMessage(_:in:)`. Message creation supports plain text and suppresses all mention categories unless you opt in.
 
-## Gateway
+## Bot client
 
-Create a Gateway connection from the bot's REST client using
-`DiscordGatewayIntents`. Request only the [intents](https://docs.discord.com/developers/events/gateway#gateway-intents)
-you need. `DiscordGatewayIntents(rawValue:)` preserves flags that Silicord does
-not yet name, and the factory still accepts a raw `UInt64`.
+`DiscordClient` combines one authenticated REST client and one Gateway connection.
+Create it with a bot token or an existing REST client. Use `client.rest` and
+`client.gateway` to access the lower-level APIs.
 
 ```swift
-let gateway = rest.makeGatewayConnection(intents: [.guildMessages, .directMessages])
-let events = try await gateway.start()
-var previous: DiscordGatewayEvent?
-
-do {
+let client = try DiscordClient(botToken: token, intents: [.guildMessages, .messageContent])
+try await client.withEvents { events in
     for try await event in events {
-        let newSession = previous.map { $0.sessionIndex != event.sessionIndex } ?? false
-        if newSession || event.droppedEvents(since: previous) > 0 {
-            // Invalidate state that depended on the prior session or missed events.
-        }
-        previous = event
         if case .messageCreate(let received) = event.payload {
             handleMessage(received.message, guild: received.guildID)
         }
     }
-} catch {
-    await gateway.shutdown()
-    throw error
 }
-await gateway.shutdown()
 ```
 
-`start()` returns before authentication. Keep the connection alive and call
-`shutdown()` to cancel socket activity and retry delays. It closes an open
-socket normally to invalidate the session. Ending iteration does not shut down
-the connection. To start again, create a new connection from the same REST client.
+`withEvents` shuts down the Gateway when the consumer returns or throws. The
+consumer runs in the calling task and must cooperate with cancellation. For
+explicit ownership, use `start()` and `shutdown()`. Start returns before READY;
+ending iteration alone does not stop a manually started connection. The
+Gateway is single-use. To start again, create a client reusing the same REST
+client, which remains usable after shutdown.
+
+### Run the ping bot
+
+Provide `DISCORD_BOT_TOKEN` and `DISCORD_TEST_CHANNEL_ID` in the process
+environment using your secret manager or local shell configuration. Do not put
+the token in source or pass it as a command-line argument. With the bot allowed
+to read and send messages in the specified channel and the [Message Content intent](https://docs.discord.com/developers/events/gateway#message-content-intent)
+enabled for it, run `swift run silicord-ping-bot`. Send `!ping` as a user in
+that channel for a `pong` reply. The example ignores bot and webhook authors
+and closes the Gateway on Ctrl-C or SIGTERM.
+
+## Gateway
+
+Use `DiscordGatewayIntents` to request only the
+[intents](https://docs.discord.com/developers/events/gateway#gateway-intents)
+you need. The underlying REST-to-Gateway factory also accepts a raw `UInt64`.
 
 `READY` exposes bot identity, API version, application ID, and guild IDs, but
 not its session ID or resume URL. `RESUMED` marks the end of replay.
@@ -88,6 +93,18 @@ test channel, opens one Gateway socket with no optional intents, checks READY
 against the REST identity and test guild, waits for two heartbeat acknowledgments,
 and shuts down. It has a 120-second deadline, never reconnects or touches messages,
 and prints neither credentials nor payloads.
+
+To run the **write-enabled message round trip** in the dedicated test channel,
+run `swift run silicord-gateway-smoke --live --round-trip` with the same `.env`.
+The bot needs permission to view the channel, send messages, and read message
+history. The test opens one socket with `.guildMessages` and no privileged
+intents, waits for READY, posts one uniquely marked message with mentions
+suppressed, verifies the Gateway event and REST fetch, then deletes the message.
+Verification has a 45-second deadline and cleanup has a separate 12-second
+deadline. On failure or cancellation it attempts cleanup using the verified ID,
+or looks for an exact author, channel, and marker match in recent history if
+the create response was lost. It reports unconfirmed cleanup explicitly. Forced
+process termination can interrupt cleanup.
 
 ## License
 
