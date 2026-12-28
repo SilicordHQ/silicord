@@ -5,6 +5,7 @@ package struct SmokeConfiguration {
     package let token: String
     package let guild: GuildID
     package let channel: ChannelID
+    package let application: ApplicationID?
 
     package struct Error: Swift.Error {
         package let message: String
@@ -16,7 +17,7 @@ package struct SmokeConfiguration {
             throw Error(message: "Cannot read the dedicated .env from the repository root.")
         }
 
-        let keys: Set<String> = ["DISCORD_BOT_TOKEN", "DISCORD_TEST_GUILD_ID", "DISCORD_TEST_CHANNEL_ID"]
+        let keys: Set<String> = ["DISCORD_BOT_TOKEN", "DISCORD_APPLICATION_ID", "DISCORD_TEST_GUILD_ID", "DISCORD_TEST_CHANNEL_ID"]
         var values: [String: String] = [:]
         for line in contents.split(whereSeparator: \.isNewline) {
             var setting = line.trimmingCharacters(in: .whitespaces)
@@ -46,5 +47,6 @@ package struct SmokeConfiguration {
         self.token = token
         self.guild = guild
         self.channel = channel
+        self.application = values["DISCORD_APPLICATION_ID"].flatMap { ApplicationID($0) }
     }
 }

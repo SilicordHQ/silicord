@@ -36,6 +36,68 @@ struct Consumer {
         }
     }
 
+    static func classify(_ payload: DiscordGatewayEvent.Payload) -> String {
+        switch payload {
+        case .interactionCreate(let observation): return interactionKind(observation)
+        case .ready, .resumed, .messageCreate, .messageUpdate, .messageDelete, .messageDeleteBulk,
+             .messageReactionAdd, .messageReactionRemove, .messageReactionRemoveAll, .messageReactionRemoveEmoji,
+             .channelPinsUpdate, .guildEmojisUpdate, .unknown, .malformed:
+            return "other"
+        }
+    }
+
+    // Previously INTERACTION_CREATE required decoding an .unknown body.
+    static func interactionKind(_ observation: DiscordInteractionObservation) -> String {
+        switch observation {
+        case .slashCommand(let invocation): invocation.command.registrationScope == .global ? "global slash" : "guild slash"
+        case .userCommand: "user"
+        case .messageCommand: "message"
+        case .autocomplete(let invocation): invocation.focusedOption.name
+        case .unsupported, .malformed: "not executable"
+        }
+    }
+
+    static func verifyCommands(_ client: DiscordClient) async throws {
+        let application = ApplicationID(rawValue: 100)
+        let guild = GuildID(rawValue: 200)
+        let definition = DiscordApplicationCommandDefinition(
+            .chatInput(description: .init("Check"), options: .arguments([
+                .init(.string(suggestions: .autocomplete), name: .init("value"), description: .init("Input")),
+            ])),
+            name: .init("check"), installationTypes: [.guild], contexts: [.privateChannel]
+        )
+        let router = try DiscordCommandRouter(applicationID: application, routes: [
+            .slash(definition, handlers: [.init(acknowledgment: .deferReply(visibility: .ephemeral), autocomplete: [
+                "value": { _, _, responder in try await responder.respond(with: .empty) },
+            ]) { _, arguments, responder in
+                let text = if case .string(let value) = arguments["value"] { value } else { "Check" }
+                _ = try await responder.editOriginal(.init(content: .value(text)))
+            }]),
+        ])
+        let record = try JSONDecoder().decode(DiscordApplicationCommand.self, from: Data(
+            #"{"id":"300","application_id":"100","guild_id":"200","name":"check","version":"400","type":1,"description":"Check"}"#.utf8
+        ))
+        let registration = DiscordCommandRegistration(record)
+        precondition(registration?.scope == .guild(guild))
+        let prepared = try router.prepare(registrations: registration.map { [$0] } ?? [])
+        precondition(prepared.registrations.count == 1 && prepared.applicationID == application)
+        precondition(client.rest.applicationCommands(for: application).applicationID == application)
+        do {
+            _ = try await router.deploy(using: client.rest, in: .global)
+            preconditionFailure("Global deployment with invalid contexts was not rejected locally")
+        } catch DiscordApplicationCommandValidationError.privateChannelRequiresUserInstall {}
+        do {
+            try await client.withInteractions(prepared)
+            preconditionFailure("A prepared router started a shut-down client")
+        } catch DiscordGatewayError.alreadyUsed {}
+        do {
+            try await client.withInteractions(DiscordInteractionHandlers(slash: { _, responder in
+                _ = try await responder.reply("Check", visibility: .ephemeral)
+            })) { _ in preconditionFailure("Observer entered on a shut-down client") }
+            preconditionFailure("Typed handlers started a shut-down client")
+        } catch DiscordGatewayError.alreadyUsed {}
+    }
+
     static func main() async throws {
         let id = ChannelID(rawValue: UInt64.max)
         let encoded = try JSONEncoder().encode(id)
@@ -52,6 +114,8 @@ struct Consumer {
             _ = try await client.start()
             preconditionFailure("A shut-down connection was restarted")
         } catch DiscordGatewayError.alreadyUsed {}
+        try await verifyCommands(client)
+        precondition(classify(.unknown(nil)) == "other")
         print("Public Silicord API checks passed.")
     }
 }
@@ -65,6 +129,17 @@ consumer_bin=$(swift build --package-path "$consumer" -c release --show-bin-path
 test "$(lipo -archs "$consumer_bin/Consumer")" = arm64
 xcrun vtool -show-build "$consumer_bin/Consumer" | tee "$run/deployment.log"
 grep -Eq '^[[:space:]]*minos 26\.6$' "$run/deployment.log"
+
+consumer_source="$consumer/Sources/Consumer/Consumer.swift"
+cp "$consumer_source" "$run/typed-consumer.swift"
+sed '/case \.interactionCreate(let observation): return interactionKind(observation)/d' "$run/typed-consumer.swift" > "$consumer_source"
+if swift build --package-path "$consumer" -c release -Xswiftc -warnings-as-errors > "$run/old-switch.log" 2>&1; then
+    echo "Expected the old exhaustive Gateway switch to fail without .interactionCreate" >&2
+    exit 1
+fi
+grep -F 'switch must be exhaustive' "$run/old-switch.log"
+grep -F '.interactionCreate' "$run/old-switch.log"
+mv "$run/typed-consumer.swift" "$consumer_source"
 
 sed 's/"26.6"/"26.5"/' "$consumer/Package.swift" > "$run/older-package.swift"
 mv "$run/older-package.swift" "$consumer/Package.swift"
@@ -92,14 +167,18 @@ bin=$(swift build -c release --show-bin-path)
 # Run only the offline, missing-configuration/argument entry points.
 expect_guard() {
     local program=$1 expected=$2 status=0
-    env -i PATH=/usr/bin:/bin "$bin/$program" > "$run/$program.log" 2>&1 || status=$?
+    shift 2
+    env -i PATH=/usr/bin:/bin "$bin/$program" "$@" > "$run/$program$*.log" 2>&1 || status=$?
     test "$status" = 1
-    grep -Fq "$expected" "$run/$program.log"
+    grep -Fq "$expected" "$run/$program$*.log"
     echo "$program: offline guard passed."
 }
 expect_guard silicord-ping-bot 'Set DISCORD_BOT_TOKEN and DISCORD_TEST_CHANNEL_ID'
 expect_guard silicord-rest-smoke 'Usage from the repository root:'
 expect_guard silicord-gateway-smoke 'Usage from the repository root:'
+expect_guard silicord-slash-bot 'Usage: swift run silicord-slash-bot'
+expect_guard silicord-slash-bot 'Set DISCORD_BOT_TOKEN, DISCORD_APPLICATION_ID, and DISCORD_TEST_GUILD_ID.' --deploy
+expect_guard silicord-slash-bot 'Set DISCORD_BOT_TOKEN, DISCORD_APPLICATION_ID, and DISCORD_TEST_GUILD_ID.' --run
 
 git check-ignore --no-index -q -- .env
 git check-ignore --no-index -q -- .env.local

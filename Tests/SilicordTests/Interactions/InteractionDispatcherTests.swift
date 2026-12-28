@@ -393,6 +393,36 @@ struct InteractionDispatcherTests {
         #expect(!socket.hasPendingWork)
     }
 
+    @Test func liveProbeIgnoresUnknownCommandsAndOtherChannelsBeforeAcknowledgment() async throws {
+        let fixture = try DispatcherFixture([interactionReply()])
+        let guild = GuildID(rawValue: 300)
+        let channel = ChannelID(rawValue: 200)
+        let command = ApplicationCommandID(rawValue: 400)
+        let clock = fixture.gateway.time.clock
+        let transport = InteractionHTTPTransport(clock: clock, exchange: fixture.wire.exchange)
+        let handlers = DiscordInteractionHandlers(slash: { _, responder in try await responder.deferReply() })
+        let run = Task {
+            try await fixture.client.runInteractions(
+                configuration: .init(), applicationID: DispatcherFixture.application, clock: clock, transport: transport,
+                probe: (guild, channel, [command]), plan: handlers.plan
+            )
+        }
+        defer { run.cancel() }
+        let socket = try await fixture.ready()
+        let guildCommand = #"{"id":"400","name":"inspect","type":1,"guild_id":"300"}"#
+        let unknown = #"{"id":"401","name":"inspect","type":1,"guild_id":"300"}"#
+        let otherChannel = guildInteractionSource.replacingOccurrences(of: "200", with: "201")
+        try await socket.process(fixture.frame(42, data: guildCommand, source: otherChannel))
+        try await socket.process(fixture.frame(43, data: unknown, source: guildInteractionSource))
+        try await socket.process(fixture.frame(44, source: guildInteractionSource)) // The global ID has no guild registration.
+        try await socket.process(fixture.frame(45, data: guildCommand, source: guildInteractionSource))
+        try await fixture.waitForRequests(1)
+        try await fixture.checkCallback(0, sequence: 45, type: 5)
+        await fixture.client.shutdown()
+        try await run.value
+        #expect(await fixture.wire.count == 1)
+    }
+
     @Test func publicObserverReturnShutsTheScopeDownWithoutConsumingEvents() async throws {
         let fixture = try GatewayFixture()
         let client = DiscordClient(rest: fixture.client, gateway: fixture.connection)

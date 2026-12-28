@@ -31,9 +31,22 @@ extension DiscordClient {
         )
     }
 
+    // The live probe must not acknowledge commands belonging to other test runs or channels.
+    package func withInteractionProbe(
+        _ router: DiscordPreparedCommandRouter, guild: GuildID, channel: ChannelID,
+        observe: @escaping @Sendable (DiscordInteractionSession) async throws -> Void
+    ) async throws {
+        let ids = Set(router.registrations.filter { $0.scope == .guild(guild) }.map(\.commandID))
+        try await runInteractions(
+            configuration: .init(), applicationID: router.applicationID, probe: (guild, channel, ids),
+            observe: observe, plan: router.plan
+        )
+    }
+
     func runInteractions(
         configuration: DiscordInteractionConfiguration, applicationID: ApplicationID? = nil,
         clock: RESTClock = RESTClock(), transport: InteractionHTTPTransport? = nil,
+        probe: (guild: GuildID, channel: ChannelID, ids: Set<ApplicationCommandID>)? = nil,
         observe: (@Sendable (DiscordInteractionSession) async throws -> Void)? = nil,
         plan: @escaping InteractionDispatcher.Planner
     ) async throws {
@@ -42,7 +55,19 @@ extension DiscordClient {
         let inbox = InteractionInbox(config: configuration, clock: clock, diagnostics: reports)
         let connection: (events: AsyncThrowingStream<DiscordGatewayEvent, any Error>, terminal: AsyncThrowingStream<Void, any Error>)
         do {
-            connection = try await gateway.startInteractions(ingress: inbox.ingress)
+            var ingress = inbox.ingress
+            if let probe {
+                // No arbitrary caller code runs in the Gateway driver.
+                let downstream = ingress
+                ingress = GatewayInteractionIngress(offer: { receipt in
+                    guard let identity = receipt.identity, identity.metadata.applicationID == applicationID,
+                          identity.metadata.guildID == probe.guild, identity.metadata.channelID == probe.channel,
+                          identity.command.registrationScope == .guild(probe.guild), probe.ids.contains(identity.command.id)
+                    else { return false }
+                    return downstream.offer(receipt)
+                }, finish: downstream.finish)
+            }
+            connection = try await gateway.startInteractions(ingress: ingress)
         } catch {
             inbox.close()
             reports.finish()

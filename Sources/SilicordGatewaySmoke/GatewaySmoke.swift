@@ -6,6 +6,28 @@ import SilicordSmokeSupport
 @main
 struct GatewaySmoke {
     static func main() async {
+        let options = Array(CommandLine.arguments.dropFirst())
+        if options == ["--live", "--interaction-management"] || options == ["--live", "--interactions"]
+            || options == ["--live", "--interactions", "--context-only"] {
+            do {
+                try await withShutdownSignals {
+                    try await InteractionSmoke.run(
+                        interactive: options.contains("--interactions"), contextOnly: options.contains("--context-only")
+                    )
+                }
+            } catch let error as SmokeConfiguration.Error {
+                fail(error.message)
+            } catch let error as InteractionSmoke.Failure {
+                fail(error.message)
+            } catch let error as DiscordAPIError {
+                fail("Discord rejected an interaction verification request: \(error.description)")
+            } catch is CancellationError {
+                fail("Interaction verification was cancelled.")
+            } catch {
+                fail("Interaction verification failed without a confirmed result.")
+            }
+            return
+        }
         if CommandLine.arguments.dropFirst().elementsEqual(["--live", "--round-trip"]) {
             do {
                 try await withShutdownSignals { try await MessageRoundTrip.run() }
@@ -24,7 +46,7 @@ struct GatewaySmoke {
             return
         }
         guard CommandLine.arguments.dropFirst().elementsEqual(["--live"]) else {
-            fail("Usage from the repository root: swift run silicord-gateway-smoke --live [--round-trip]")
+            fail("Usage from the repository root: swift run silicord-gateway-smoke --live [--round-trip | --interaction-management | --interactions [--context-only]]")
         }
 
         do {

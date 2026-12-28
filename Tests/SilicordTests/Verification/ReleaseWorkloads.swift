@@ -4,9 +4,11 @@ import Testing
 @testable import Silicord
 
 /// Opt-in so correctness tests do not run timed workloads or wall-clock sleeps.
-@Suite(.timeLimit(.minutes(3)), .enabled(if: ProcessInfo.processInfo.environment["SILICORD_WORKLOAD"] != nil))
+@Suite(.timeLimit(.minutes(3)), .enabled(if: ProcessInfo.processInfo.environment["SILICORD_WORKLOAD"].map {
+    !$0.hasPrefix("interaction-")
+} ?? false))
 struct ReleaseWorkloads {
-    private static let clock = ContinuousClock()
+    static let clock = ContinuousClock()
 
     @Test func run() async throws {
         switch ProcessInfo.processInfo.environment["SILICORD_WORKLOAD"] {
@@ -67,7 +69,7 @@ struct ReleaseWorkloads {
         }
     }
 
-    private func measureBatches(
+    func measureBatches(
         _ name: String, batches: Int, size: Int, report: Bool, operation: () throws -> UInt64
     ) rethrows {
         var latencies: [Double] = []
@@ -359,7 +361,7 @@ struct ReleaseWorkloads {
         try #require(!socket.hasPendingWork)
     }
 
-    private static func report(
+    static func report(
         _ name: String, count: Int, since start: ContinuousClock.Instant, latencies: [Double], checksum: UInt64 = 0
     ) {
         let elapsed = seconds(start.duration(to: clock.now))
@@ -370,25 +372,25 @@ struct ReleaseWorkloads {
               "rssMiB=\(residentMiB()) peakRSSMiB=\(peakMiB()) checksum=\(checksum)")
     }
 
-    private static func seconds(_ duration: Duration) -> Double {
+    static func seconds(_ duration: Duration) -> Double {
         let parts = duration.components
         return Double(parts.seconds) + Double(parts.attoseconds) / 1e18
     }
 
-    private static func usage() -> rusage {
+    static func usage() -> rusage {
         var result = rusage()
         precondition(getrusage(RUSAGE_SELF, &result) == 0)
         return result
     }
 
-    private static func cpuTime(_ usage: rusage) -> Double {
+    static func cpuTime(_ usage: rusage) -> Double {
         Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
             + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1e6
     }
 
-    private static func peakMiB() -> Double { Double(usage().ru_maxrss) / 1_048_576 }
+    static func peakMiB() -> Double { Double(usage().ru_maxrss) / 1_048_576 }
 
-    private static func residentMiB() -> Double {
+    static func residentMiB() -> Double {
         var info = proc_taskinfo()
         let size = Int32(MemoryLayout<proc_taskinfo>.size)
         precondition(proc_pidinfo(getpid(), PROC_PIDTASKINFO, 0, &info, size) == size)
@@ -453,7 +455,7 @@ struct ReleaseWorkloads {
         ]
     }
 
-    private static let message = """
+    static let message = """
     {"id":"1170000000000000000","channel_id":"22","guild_id":"33","content":"Synthetic message, no mentions.",
     "author":{"id":"44","username":"fixture","avatar":null},"timestamp":"2025-04-12T12:00:00.123456+00:00",
     "edited_timestamp":null,"type":0,"pinned":false,"tts":false,"mention_everyone":false,"mentions":[]}
