@@ -486,7 +486,9 @@ diagnostic.
 No production protocol or concurrency defect was reproduced in the checked
 paths. The live probe is scoped to its temporary command IDs and its verified
 guild and channel before any callback admission. The frozen feature scope
-and execution defaults are unchanged. The candidate passed the local release
-checks and applicable dedicated-guild integration; no tag or release was
-created. Live global registration, induced Discord rate limits or network
+and execution defaults are unchanged. Mission 020 passed the local release checks and applicable dedicated-guild
+integration at `3a7f563`. Mission 021 changed only documentation and reran
+both builds, both offline suites, and `Scripts/verify-release.sh` for the
+v0.3.0 release. The sanitizer, benchmark, and live evidence above comes
+from Mission 020. Live global registration, induced Discord rate limits or network
 failure, and a macOS 26.6 runtime were not tested.

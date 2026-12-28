@@ -1,17 +1,18 @@
 # Changelog
 
-## Unreleased
+## v0.3.0
 
 - Define slash, user, and message commands with typed options, subcommands, choices, autocomplete configuration, localization, and attachment filters.
 - List, fetch, upsert, edit, delete, and explicitly overwrite global and guild application commands. Read guild command permissions using bot authentication.
 - Decode slash commands, user and message context menus, and autocomplete with typed options, invocation context, and partial resolved resources.
 - `INTERACTION_CREATE` now produces token-free `.interactionCreate` observations, including unsupported and malformed variants, instead of raw `.unknown` events. Update exhaustive payload switches or add a default branch.
-- Add a bounded private interaction handoff before public event buffering. It rejects arrivals when full without delaying the Gateway.
-- Add command and choice-only autocomplete responders, including original and follow-up message operations. Token-authenticated HTTP, bounded rate limiting, acknowledgment deadlines, and response ownership are isolated from bot REST.
-- Run typed handlers or a prepared router with `DiscordClient.withInteractions`, independently of Gateway event consumption.
-- Bound interaction queues, workers, callbacks, and response state. Reject late or overloaded work with best-effort responses and sanitized diagnostics. Suppress tracked replays across reconnects.
+- Admit interactions through a private, bounded Gateway handoff. Public events are token-free observations and do not drive execution.
+- Reply immediately or defer with public or ephemeral visibility. Retrieve, edit, or delete original responses and create, retrieve, edit, or delete follow-ups. Autocomplete uses a choice-only responder. Interaction HTTP is isolated from bot REST.
+- Use `DiscordClient.withInteractions` instead of `start()` or `withEvents` to run typed handlers or a prepared command router. Public event consumption is optional.
+- Bound interaction queues, workers, callbacks, and response state. Enforce acknowledgment deadlines and reject late or overloaded work with best-effort responses and sanitized diagnostics. Suppress tracked replays across reconnects.
 - Route by registered command ID and validate slash options, subcommands, and autocomplete. Bind existing IDs or explicitly upsert global or guild definitions without deleting unrelated commands.
 - Add manual and visibility-specific automatic deferral policies, supervised shutdown, and a slash command example with separate deploy and run modes.
+- Platform requirements are unchanged: Apple Silicon, macOS 26.6 or later, and Swift 6.4 or later.
 
 ## v0.2.0
 

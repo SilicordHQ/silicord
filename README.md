@@ -9,7 +9,7 @@ You need Apple Silicon (arm64), macOS 26.6 or later, and an Xcode toolchain with
 In `Package.swift`, add this to the package's `dependencies`:
 
 ```swift
-.package(url: "https://github.com/itssuross/silicord.git", exact: "0.2.0")
+.package(url: "https://github.com/itssuross/silicord.git", exact: "0.3.0")
 ```
 
 Add the library product to your bot target's `dependencies`:
@@ -55,7 +55,7 @@ Provide `DISCORD_BOT_TOKEN` and `DISCORD_TEST_CHANNEL_ID` in the process
 environment using your secret manager or local shell configuration. Do not put
 the token in source or pass it as a command-line argument. With the bot allowed
 to read and send messages in the specified channel and the [Message Content intent](https://docs.discord.com/developers/events/gateway#message-content-intent)
-enabled for it, run `swift run silicord-ping-bot` from a checkout of the `v0.2.0`
+enabled for it, run `swift run silicord-ping-bot` from a checkout of the `v0.3.0`
 tag. Send `!ping` as a user in that channel for a `pong` reply. The example
 ignores bot and webhook authors and closes the Gateway on Ctrl-C or SIGTERM.
 
