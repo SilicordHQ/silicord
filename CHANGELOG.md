@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.4.0
 
 - Fetch and edit guild snapshots, list the bot's guilds with pagination and optional counts, and leave a guild.
 - Read guild previews, widget settings and public widgets, vanity invite usage, welcome screens, and onboarding configuration.
@@ -11,9 +11,16 @@
 - List visible active threads and page through archived threads using exact timestamp or thread ID cursors. Join, leave, add, remove, fetch, and list thread memberships, including v10 pagination with guild member expansion.
 - Fetch, page through, search, and edit guild members. Add or remove individual role assignments and kick members. Partial member profiles preserve omissions and unknown flag bits. Member edits distinguish HTTP 204 from a missing snapshot on HTTP 200.
 - List, fetch, create, edit, reorder, and delete guild roles. Preserve role tags, modern colors, and exact permission bitsets, and distinguish omitted fields from explicit nulls in member and role writes.
-- Deliver typed Gateway guild, channel, thread, role, and member lifecycle events. Distinguish a guild outage from removal and preserve partial guild and member data without caching state or fetching members.
-- Deliver typed `.threadListSync`, `.threadMemberUpdate`, and `.threadMembersUpdate` dispatches, preserving omitted collections and partial profiles. Other users' membership changes require the privileged Guild Members intent.
-- These dispatches replace `.unknown`. Update exhaustive `DiscordGatewayEvent.Payload` switches or add a default branch. The 256-event buffer and interaction admission are unchanged.
+- Add 18 typed `DiscordGatewayEvent.Payload` cases:
+  - Guilds: `.guildCreate`, `.guildUpdate`, `.guildDelete`.
+  - Channels: `.channelCreate`, `.channelUpdate`, `.channelDelete`.
+  - Roles: `.guildRoleCreate`, `.guildRoleUpdate`, `.guildRoleDelete`.
+  - Members: `.guildMemberAdd`, `.guildMemberUpdate`, `.guildMemberRemove`.
+  - Threads: `.threadCreate`, `.threadUpdate`, `.threadDelete`, `.threadListSync`, `.threadMemberUpdate`, `.threadMembersUpdate`.
+- Distinguish guild outages from removal and preserve partial resources and omitted collections without caching state or fetching members. Other users' thread membership changes require the privileged Guild Members intent.
+- Update exhaustive payload switches to handle the new cases or add a default branch. Move handlers for these dispatch names out of `.unknown` and into the typed cases. The 256-event buffer and interaction admission are unchanged.
+- Requires Apple Silicon, macOS 26.6 or later, and Swift 6.4 or later. Typed APIs cover a subset of Discord v10. Gateway sharding, compression, and voice are not supported.
+- Typed resource decoding costs more than the previous unknown-event path, especially for large buffered snapshots and mixed resource/interaction traffic. See [release verification](Docs/ReleaseVerification.md#v040-qualification-mission-028) for measurements and scoped live coverage.
 
 ## v0.3.0
 

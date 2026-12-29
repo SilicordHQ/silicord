@@ -813,8 +813,13 @@ above; neither test exposed missed callbacks, excess buffer slots, or failed
 cleanup. The offline and scoped live checks qualify v0.4.0 for publication.
 No release was created or published during this mission.
 
-Local logs, raw benchmark results, and sanitizer scratch builds are retained
-under `.build/mission-028`. The disposable control extraction, one-off scripts,
-and fresh consumer and symbol-graph build products were removed. The main
-incremental build cache and the consumer, symbol graph, and DocC evidence
-were preserved.
+### v0.4.0 release verification (Mission 029)
+
+The release preparation starts from the accepted qualification commit
+`b0d38a8edfb7693c5223c7ef448d66cdf4317b8a` and changes only release documentation.
+The sanitizer, live, stress, and benchmark results above apply without rerunning
+those workloads. The release gate repeats the offline commands at the top of
+this document and checks a fresh independent SwiftPM consumer pinned to `0.4.0`
+against the published repository. The macOS 26.6 floor is checked at build time,
+not on a 26.6 runtime. Live verification remains limited to the operations listed
+above.

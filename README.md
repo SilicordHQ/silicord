@@ -11,7 +11,7 @@ You need Apple Silicon (arm64), macOS 26.6 or later, and an Xcode toolchain with
 In `Package.swift`, add this to the package's `dependencies`:
 
 ```swift
-.package(url: "https://github.com/itssuross/silicord.git", exact: "0.3.0")
+.package(url: "https://github.com/itssuross/silicord.git", exact: "0.4.0")
 ```
 
 Add the library product to your bot target's `dependencies`:
@@ -57,7 +57,7 @@ Provide `DISCORD_BOT_TOKEN` and `DISCORD_TEST_CHANNEL_ID` in the process
 environment using your secret manager or local shell configuration. Do not put
 the token in source or pass it as a command-line argument. With the bot allowed
 to read and send messages in the specified channel and the [Message Content intent](https://docs.discord.com/developers/events/gateway#message-content-intent)
-enabled for it, run `swift run silicord-ping-bot` from a checkout of the `v0.3.0`
+enabled for it, run `swift run silicord-ping-bot` from a checkout of the `v0.4.0`
 tag. Send `!ping` as a user in that channel for a `pong` reply. The example
 ignores bot and webhook authors and closes the Gateway on Ctrl-C or SIGTERM.
 
@@ -310,9 +310,11 @@ and empty lists. With the Guilds intent, Discord delivers updates affecting
 the bot in visible threads. To receive other users' membership changes, also
 request the privileged Guild Members intent.
 
-These dispatches replace `.unknown` in v0.4.0. Update exhaustive payload
-switches or add a `default`. The public stream still keeps only the newest 256
-dispatches. If `droppedEvents(since:)` reports a gap, reconcile any derived
+These [18 typed cases](CHANGELOG.md#v040) replace `.unknown` in v0.4.0.
+Update exhaustive `DiscordGatewayEvent.Payload` switches or add a `default`.
+If you matched these dispatch names under `.unknown`, move that logic to the
+new cases and read their typed payloads. The public stream still keeps only the
+newest 256 dispatches. If `droppedEvents(since:)` reports a gap, reconcile any derived
 state against an authoritative source. Resume cannot recover local drops.
 Silicord does not maintain a guild cache, hydrate events over REST, or request
 members automatically. See Discord's [Gateway Events](https://docs.discord.com/developers/events/gateway-events)
