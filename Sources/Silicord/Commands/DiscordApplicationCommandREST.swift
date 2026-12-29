@@ -74,8 +74,7 @@ public struct DiscordApplicationCommandREST: Sendable {
 
     /// Replaces the entire selected scope, including commands of other types.
     ///
-    /// An empty list deletes every command in the scope. This is not a merge;
-    /// commands omitted from the list are removed, including unsupported command types.
+    /// Omitted commands are deleted. An empty list clears the scope.
     public func bulkOverwrite(
         in scope: DiscordApplicationCommandScope, with definitions: [DiscordApplicationCommandDefinition]
     ) async throws -> [DiscordApplicationCommand] {

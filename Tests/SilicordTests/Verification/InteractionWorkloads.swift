@@ -408,7 +408,6 @@ struct InteractionWorkloads {
         release.finish()
         try await fixture.waitFor(.expired, sequence: 44)
         await #expect(throws: DiscordInteractionResponseError.tokenExpired) { try await original.original() }
-        // The reaper has expired the old response. A new command can take its one retained slot.
         let next = try interactionReply()
         try await socket.process(fixture.frame(46))
         try await fixture.waitForRequests(3)

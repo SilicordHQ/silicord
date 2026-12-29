@@ -136,7 +136,6 @@ struct GatewayInteractionIngressTests {
         #expect(resumed.writes.last == GatewayOutput(opcode: 1, sequence: 46))
         try await resumed.process(gatewayACK)
         try await resumed.process(dispatch(47, name: "RESUMED"))
-        // The driver rejects regressed sequences before exposing them to either consumer.
         let replayReads = resumed.reads
         resumed.inject(interactionDispatch(sequence: 44, token: #""synthetic-regressed__017_Y4T8""#))
         try await eventually { resumed.closedWith == .retry }

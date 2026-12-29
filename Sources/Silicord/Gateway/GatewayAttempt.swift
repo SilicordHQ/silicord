@@ -165,8 +165,7 @@ struct GatewayAttempt {
             return write(text, identifying: identifying, in: &group)
         case .heartbeatRequest:
             guard phase != .awaitingHello else { return .protocolViolation }
-            // Let a short burst wait behind the current write, but never queue
-            // indefinitely if the peer requests heartbeats faster than we can send.
+            // Bound urgent heartbeats when the peer outpaces writes.
             guard requestedHeartbeats < 8 else { return .rateLimited }
             requestedHeartbeats += 1
         case .heartbeatACK:
@@ -232,8 +231,7 @@ struct GatewayAttempt {
                 let deadline = environment.now().advanced(by: .seconds(10))
                 writers.addTask {
                     guard !Task.isCancelled else { return .cancelled }
-                    // Count even an ambiguous delivery and space Identify attempts
-                    // from the end of the write, not from when it was queued.
+                    // Charge ambiguous Identify writes and start the cooldown when the write ends.
                     defer { if identifying { recordIdentify() } }
                     do throws(GatewaySocketFailure) {
                         try await socket.send(text)

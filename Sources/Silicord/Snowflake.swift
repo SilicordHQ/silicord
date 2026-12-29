@@ -3,8 +3,7 @@ import Foundation
 /// An unsigned 64-bit Discord identifier scoped to a resource kind.
 ///
 /// Use a resource alias such as ``UserID`` or ``GuildID`` to prevent mixing IDs.
-/// The kind is a compile-time distinction; the raw value does not identify its kind
-/// or prove that a resource exists.
+/// The raw value identifies neither the kind nor whether the resource exists.
 ///
 /// `Codable` uses a single decimal string, not a number or keyed object, matching
 /// the representation of Discord-generated IDs in JSON.

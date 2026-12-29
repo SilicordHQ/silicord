@@ -44,7 +44,6 @@ func gatewayURL(_ endpoint: String) -> URL? {
     components.host = host
     components.port = nil
     if components.path.isEmpty { components.path = "/" }
-    // Do not propagate compression flags or any unknown query items.
     components.queryItems = [URLQueryItem(name: "v", value: "10"), URLQueryItem(name: "encoding", value: "json")]
     return components.url
 }
@@ -164,8 +163,7 @@ enum GatewayPayload: DecodableWithConfiguration, Sendable {
         guard let payload = try? JSONDecoder().decode(Self.self, from: bytes, configuration: interactionReceivedAt) else {
             throw .malformed
         }
-        // Only unsupported dispatch names may retain their original bytes. READY and
-        // INTERACTION_CREATE must not enter the raw fallback, even with malformed bodies.
+        // Never retain raw READY or INTERACTION_CREATE bodies, even if malformed.
         if case .dispatch(var dispatch) = payload, case .unknown = dispatch.payload, bytes.count <= 64 * 1024 {
             dispatch.payload = .unknown(DiscordGatewayUnknownPayload(envelope: bytes))
             return .dispatch(dispatch)

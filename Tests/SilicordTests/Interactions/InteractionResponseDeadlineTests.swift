@@ -133,7 +133,6 @@ struct InteractionResponseDeadlineTests {
             try await f.command(index: 3, createdAgo: 902)
         }
         #expect(await f.wire.count == 0)
-        // Small observed skew does not make a new receipt stale.
         let responder = try await f.command(index: 4, createdAgo: -0.2)
         try await responder.deferReply()
         #expect(await f.wire.count == 1)

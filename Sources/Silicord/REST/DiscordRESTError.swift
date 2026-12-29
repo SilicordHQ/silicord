@@ -77,7 +77,6 @@ struct DiscordErrorPayload: Decodable, Sendable {
 
     init(from decoder: any Decoder) throws {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
-        // Preserve independent fields when one field is malformed.
         code = try? fields.decode(Int.self, forKey: .code)
         message = try? fields.decode(String.self, forKey: .message)
         retryAfter = try? fields.decode(Double.self, forKey: .retryAfter)

@@ -365,7 +365,7 @@ actor InteractionResponseRuntime: CustomReflectable {
         let key = entry.reference.key
         let credential = entry.credential
         let id = UUID()
-        // Keep a cancellable handle so shutdown can stop and join even operations whose callers are still alive.
+        // Shutdown must cancel and join these operations independently of their callers.
         let task = Task { [transport] in
             await transport.send(route, for: key, credential: credential, body: body, deadline: deadline)
         }

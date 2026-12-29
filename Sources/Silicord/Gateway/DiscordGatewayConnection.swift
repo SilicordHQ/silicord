@@ -39,7 +39,7 @@ public actor DiscordGatewayConnection: CustomReflectable {
 
     /// Starts the connection in the background and returns its single-consumer event stream.
     ///
-    /// Returning does not imply authentication succeeded. Wait for a `READY` event.
+    /// Wait for `READY` to confirm authentication.
     /// The stream delivers dispatches in receive order and retains the newest 256
     /// when the consumer falls behind. Use ``DiscordGatewayEvent/droppedEvents(since:)``
     /// to detect discarded events, including loss before the first delivery.
@@ -50,7 +50,6 @@ public actor DiscordGatewayConnection: CustomReflectable {
         try start(probe: nil)
     }
 
-    // The opt-in smoke test observes only matched ACKs on the first socket.
     package func startProbe() throws -> (
         events: AsyncThrowingStream<DiscordGatewayEvent, any Error>, heartbeatAcknowledgments: AsyncStream<Void>
     ) {
@@ -92,8 +91,8 @@ public actor DiscordGatewayConnection: CustomReflectable {
 
     /// Permanently stops this connection and waits for its network work to finish.
     ///
-    /// Closes an open socket normally (1000), invalidating its session. If recovery
-    /// has already closed the socket, the old session may remain until Discord expires it.
+    /// A normal close (1000) invalidates the session. If recovery already closed
+    /// the socket, the session may persist until Discord expires it.
     /// Safe to call before start or concurrently with another shutdown.
     public func shutdown() async {
         _ = await stop()

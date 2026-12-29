@@ -81,10 +81,10 @@ public struct DiscordInteractionConfiguration: Sendable {
     /// Minimum local acknowledgment budget remaining before starting a handler. Default: 750 ms.
     public let minimumAcknowledgmentBudget: Duration
 
-    /// Creates limits. Queue sizes must be in 1...256, state capacities in 1...65,536,
-    /// and the deduplication window must be between 3 seconds and 15 minutes. Workers and webhook operations must be positive and,
-    /// including one rejection worker, sum to at most 16 to reserve callback capacity.
-    /// The minimum handler budget must be less than the 2.25 second local callback ceiling.
+    /// Queue sizes must be in 1...256, state capacities in 1...65,536, and the
+    /// deduplication window between 3 seconds and 15 minutes. Worker and webhook
+    /// limits must be positive and total at most 16 with the rejection worker, reserving callback capacity.
+    /// The minimum handler budget must be below the 2.25-second callback ceiling.
     public init(
         pendingCommands: Int = 32, pendingAutocomplete: Int = 8, pendingRejections: Int = 8,
         commandWorkers: Int = 4, autocompleteWorkers: Int = 2, webhookOperations: Int = 8,

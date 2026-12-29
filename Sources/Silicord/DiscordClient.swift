@@ -1,8 +1,7 @@
 /// A bot client that combines one REST client with one Gateway connection.
 ///
 /// The Gateway uses the same credentials and REST rate-limit state as ``rest``.
-/// The connection is single-use; create another client with the same REST client
-/// to open a new connection after shutdown.
+/// To reconnect after shutdown, create another client using the same REST client.
 public struct DiscordClient: Sendable {
     /// The authenticated client for HTTP operations.
     public let rest: DiscordRESTClient
@@ -26,9 +25,8 @@ public struct DiscordClient: Sendable {
 
     /// Starts the Gateway and returns its single-consumer stream without waiting for READY.
     ///
-    /// Events pass through unchanged, including ordering, session indices, malformed
-    /// payloads, and overflow information. After starting, call ``shutdown()`` even
-    /// if iteration fails or ends. Cancelling an iterator alone does not stop the Gateway.
+    /// Events pass through unchanged. Call ``shutdown()`` even if iteration ends,
+    /// fails, or is cancelled.
     public func start() async throws -> AsyncThrowingStream<DiscordGatewayEvent, any Error> {
         try await gateway.start()
     }

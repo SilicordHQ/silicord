@@ -119,10 +119,9 @@ extension DiscordRESTClient {
         _ = try await send(.delete, to: route, auditLogReason: auditLogReason)
     }
 
-    /// Lists a page of pins using Discord's current channel pins endpoint.
+    /// Lists one page of pins. Discord defaults to 50.
     ///
-    /// Pass the page's next cursor as `before` to fetch the next page.
-    /// Discord defaults to 50 pins.
+    /// Pass the page's next cursor as `before` to continue.
     public func pinnedMessages(
         in channel: ChannelID, before: DiscordPinCursor? = nil, limit: Int? = nil
     ) async throws -> DiscordPinnedMessagePage {

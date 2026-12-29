@@ -104,8 +104,7 @@ struct GatewayLifecycle: Sendable {
 
             consecutiveFailures += 1
             guard consecutiveFailures < 12 else { return .retryLimitReached }
-            // Honor the first server-directed Resume immediately, but back off
-            // repeated failures, including repeated reconnect requests.
+            // Resume immediately on the first server request; back off repeated failures.
             if result == .reconnectRequested, session != nil, consecutiveFailures == 1 { continue }
 
             let cap = min(30.0, Double(1 << min(consecutiveFailures - 1, 5)))

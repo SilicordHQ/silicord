@@ -79,8 +79,8 @@ public struct DiscordCommandResponder: Sendable {
 
     /// Acknowledges the command with text and returns the resulting message.
     ///
-    /// If Discord accepts the reply but the message cannot be decoded, the command
-    /// stays acknowledged. Use ``original()`` to retrieve the message instead of replying again.
+    /// An accepted reply stays acknowledged if decoding fails. Use ``original()``
+    /// to retrieve it instead of replying again.
     public func reply(
         _ text: String, visibility: DiscordInteractionVisibility = .channel, allowedMentions: Set<DiscordMentionType> = []
     ) async throws -> DiscordInteractionResponseMessage {
@@ -120,8 +120,7 @@ public struct DiscordCommandResponder: Sendable {
 
     /// Sends a follow-up message. A deferred original must be completed first.
     ///
-    /// An unknown outcome may mean Discord created the message. Silicord does not automatically
-    /// repeat the POST after a failure that might have reached Discord.
+    /// Silicord does not retry a POST that may already have created the message.
     public func createFollowUp(
         _ text: String, visibility: DiscordInteractionVisibility = .channel, allowedMentions: Set<DiscordMentionType> = []
     ) async throws -> DiscordInteractionResponseMessage {

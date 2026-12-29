@@ -75,7 +75,6 @@ extension MessageRoundTrip {
         }
     }
 
-    // Generate an original, valid 128x128 PNG using system frameworks.
     private static func emojiFixture() throws -> DiscordEmojiImage {
         guard let canvas = CGContext(data: nil, width: 128, height: 128, bitsPerComponent: 8, bytesPerRow: 0,
                                      space: CGColorSpaceCreateDeviceRGB(),

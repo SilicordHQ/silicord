@@ -106,8 +106,7 @@ struct RoundTripCleanup: Sendable {
     }
 
     func clean(ledger: borrowing Mutex<Self?>) async throws {
-        // Discover pin notices before deleting any remaining target messages.
-        // Both notices and lost create replies must match this invocation's scope and ownership.
+        // Find pin notices before deleting targets. Match notices and lost creates to this run's scope and ownership.
         let recent = try? await candidatesIfNeeded()
         if let recent, let firstPinnedID = pinAttempts.min(by: { $0.rawValue < $1.rawValue }),
            recent.count < 100 || recent.contains(where: { $0.id.rawValue <= firstPinnedID.rawValue }) {

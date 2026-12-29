@@ -57,7 +57,7 @@ extension DiscordClient {
         do {
             var ingress = inbox.ingress
             if let probe {
-                // No arbitrary caller code runs in the Gateway driver.
+                // Only internal probe code may run inline on the Gateway driver.
                 let downstream = ingress
                 ingress = GatewayInteractionIngress(offer: { receipt in
                     guard let identity = receipt.identity, identity.metadata.applicationID == applicationID,

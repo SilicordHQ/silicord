@@ -13,7 +13,7 @@ public struct DiscordGatewayEvent: Equatable, Sendable, CustomStringConvertible,
         case resumed(DiscordGatewayResumed)
         /// A message was created.
         case messageCreate(DiscordGatewayMessageCreate)
-        // Box only the larger payloads so they do not increase every stream element's size.
+        // Box large payloads to keep event stream elements small.
         /// Discord supplied a partial message update.
         indirect case messageUpdate(DiscordGatewayMessageUpdate)
         /// A message was deleted.
@@ -51,11 +51,9 @@ public struct DiscordGatewayEvent: Equatable, Sendable, CustomStringConvertible,
     /// The typed payload, if decoded, or the disposition of the payload.
     public let payload: Payload
 
-    /// The number of events lost from the buffer before this event, since the last consumed event.
+    /// Counts buffer losses since the previous event consumed from this stream.
     ///
-    /// Pass nil for the first event, then pass the previous event from this same stream.
-    /// A nonzero result means dependent state may be incomplete. Resume does not replay
-    /// local buffer losses.
+    /// Pass nil for the first event. Loss can leave derived state incomplete; Resume cannot recover it.
     public func droppedEvents(since previous: Self?) -> UInt64 {
         let last = previous?.deliveryIndex ?? 0
         return deliveryIndex > last ? deliveryIndex - last - 1 : 0

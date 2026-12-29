@@ -83,8 +83,7 @@ enum InteractionRoute: Sendable, Equatable {
     }
 
     func rateKey(major: [String]) -> RESTRateLimiter.RouteKey {
-        // @original and a follow-up ID alternate in the same message position.
-        // The webhook token is represented only by its opaque local identity.
+        // Original and follow-up routes share a message slot; rate keys use opaque token identities.
         let template: [DiscordRoute.TemplateSegment] = if isCallback {
             [.literal("interactions"), .parameter, .majorParameter, .literal("callback")]
         } else if self == .createFollowUp {
@@ -97,7 +96,6 @@ enum InteractionRoute: Sendable, Equatable {
 }
 
 struct InteractionHTTPRequest: Sendable, CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
-    // Only the native networking boundary and injected offline transport need the actual URLRequest.
     let urlRequest: URLRequest
 
     var description: String { "InteractionHTTPRequest" }
@@ -299,7 +297,7 @@ struct InteractionHTTPTransport: Sendable {
             }
             let first = await group.next() ?? nil
             group.cancelAll()
-            // The exchange may already have received headers even if the timeout woke first.
+            // Headers may have arrived before the timeout was observed.
             if let first { return first }
             return (await group.next() ?? nil) ?? .unconfirmed
         }

@@ -12,10 +12,9 @@ public enum DiscordGatewayField<Value: Equatable & Sendable>: Equatable, Sendabl
 
 /// A partial MESSAGE_UPDATE dispatch. Only the message and channel IDs are required.
 ///
-/// Omitted fields are not evidence of a change. For non-nullable fields, nil means
-/// omitted. Nullable fields use ``DiscordGatewayField`` to distinguish omission from
-/// null. Discord can supply empty content or collections when it withholds message
-/// content; this type preserves what was sent without interpreting why.
+/// Omission does not indicate a change. Non-nullable fields use nil for omission;
+/// nullable fields use ``DiscordGatewayField`` to distinguish omission from null.
+/// Empty content or collections are preserved even when Discord withholds content.
 public struct DiscordGatewayMessageUpdate: Decodable, Equatable, Sendable, CustomDebugStringConvertible, CustomReflectable {
     /// A message author as supplied in an update.
     public struct Author: Decodable, Equatable, Sendable {

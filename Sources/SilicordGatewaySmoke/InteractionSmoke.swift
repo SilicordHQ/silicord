@@ -217,7 +217,7 @@ private struct CommandLedger: Sendable {
             do {
                 try await commands.delete(record.id, in: registrationScope)
             } catch let error as DiscordAPIError where error.statusCode == 404 && error.code == 10063 {
-                continue // Confirm absence with the final scoped list.
+                continue
             } catch {
                 print("Could not confirm deletion of one tracked command; checking final guild list.")
             }

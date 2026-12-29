@@ -120,7 +120,6 @@ struct DiscordGatewayConnectionTests {
         try await first.process(gatewayReady)
         first.inject(gatewayReconnect)
 
-        // A server-directed reconnect resumes without waiting for a backoff timer.
         let second = try await f.sockets.socket(1)
         second.inject(gatewayReconnect) // Valid even before Hello.
         try await f.advance(.milliseconds(1250))
@@ -153,7 +152,7 @@ struct DiscordGatewayConnectionTests {
         #expect(next.writes == [GatewayOutput(opcode: 2, identifyIsValid: true)])
         try await f.advance(.seconds(2))
         try await next.waitForWrites(2)
-        #expect(next.writes.last == GatewayOutput(opcode: 1)) // No stale heartbeat sequence.
+        #expect(next.writes.last == GatewayOutput(opcode: 1))
         await f.connection.shutdown()
     }
 

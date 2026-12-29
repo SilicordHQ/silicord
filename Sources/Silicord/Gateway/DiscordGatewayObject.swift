@@ -1,8 +1,6 @@
 /// A nested Gateway resource without a dedicated Silicord model.
 ///
-/// Known message update fields use this type for objects such as embeds, polls,
-/// and components. Silicord checks the object shape but does not validate their
-/// individual resource schemas.
+/// Checks object shape, not resource schemas, for fields such as embeds, polls, and components.
 public struct DiscordGatewayObject: Decodable, Equatable, Sendable {
     /// A nested JSON value. Integer values in the signed or unsigned 64-bit
     /// range are preserved; other numbers use Double precision.

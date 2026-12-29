@@ -17,8 +17,7 @@ actor RESTRateLimiter {
     typealias Instant = RESTClock.Instant
 
     struct Policy: Sendable {
-        // Discord's documented default. The invalid budget leaves headroom below
-        // the IP-wide threshold, which a single client cannot observe in full.
+        // The invalid-request budget leaves headroom for other clients on the same IP.
         var startsPerSecond = 50
         var invalidBudget = 9_000
         var maximumInFlight = 16
@@ -54,8 +53,7 @@ actor RESTRateLimiter {
     }
 
     private struct Bucket {
-        // Having quota always implies a wake deadline. A missing window only
-        // allows a single probe, not a replenishment of credits.
+        // Quota always has a wake deadline; an unknown window permits only one probe.
         var window: Window?
         var blockedUntil: Instant?
         var revision: UInt64 = 0
@@ -169,8 +167,7 @@ actor RESTRateLimiter {
             if trustQuota {
                 observe(response, flight: flight, advice: advice, now: now)
             } else if response.statusCode == 429 {
-                // Discord documents per-guild emoji limits with unreliable quota headers.
-                // Keep one probe in flight per guild and share the observed cooldown.
+                // Discord's per-guild emoji quota headers are unreliable; serialize probes and share cooldowns.
                 var bucket = buckets[flight.bucket, default: Bucket()]
                 bucket.blockedUntil = later(bucket.blockedUntil, cooldown(for: advice, from: now))
                 buckets[flight.bucket] = bucket
@@ -204,8 +201,7 @@ actor RESTRateLimiter {
     private func observe(_ response: HTTPURLResponse, flight: Flight, advice: RetryAdvice, now: Instant) {
         let route = flight.route
         let previous = key(for: route)
-        // A reply without a bucket ID cannot move quota or a cooldown onto
-        // a newer binding. A provisional flight can use a subsequently learned ID.
+        // Without a bucket ID, only a provisional flight can use a newer binding.
         var key = switch flight.bucket {
         case .named, .guildEmoji: flight.bucket
         case .provisional: previous
@@ -213,8 +209,7 @@ actor RESTRateLimiter {
         var rebound = false
         if let header = header("X-RateLimit-Bucket", in: response), !header.isEmpty, header.utf8.count <= 256 {
             key = .named(header, major: route.major)
-            // Apply late replies to their reported bucket without letting an
-            // earlier admission overwrite a newer binding for the route.
+            // Late replies update their reported bucket, not a newer route binding.
             if bindings[route].map({ flight.sequence > $0.sequence }) != false {
                 bindings[route] = Binding(name: header, sequence: flight.sequence)
                 rebound = previous != key
@@ -223,9 +218,7 @@ actor RESTRateLimiter {
         var bucket = buckets[key, default: Bucket()]
 
         if key != previous, rebound || flight.bucket != key, var window = bucket.window {
-            // Discovery can reveal that an already-dispatched request spent a
-            // credit here, even when its reply omits Remaining. Count siblings
-            // first associated with this bucket by the same binding update, too.
+            // Charge newly attributed flights, including this reply, even without Remaining.
             let completed = flight.bucket == key ? 0 : 1
             let siblings = rebound ? flights.values.count { $0.route == route && $0.bucket != key } : 0
             window.remaining = max(0, window.remaining - completed - siblings)
@@ -269,9 +262,8 @@ actor RESTRateLimiter {
         var prior = bucket.window
         if let serverReset, let existing = prior, let knownReset = existing.serverReset {
             if serverReset < knownReset { return }
-            // Before the prior deadline, a different reset header cannot grant
-            // more credits. A relative deadline also lets us discard late
-            // reports of the same expired window without relying on wall time.
+            // A changed reset cannot grant credits before the prior deadline. Relative deadlines
+            // reject late reports of expired windows without using wall time.
             if existing.resetAt <= now {
                 if serverReset > knownReset { prior = nil }
                 else if existing.hasRelativeTiming { return }
@@ -280,12 +272,10 @@ actor RESTRateLimiter {
 
         let available: Int
         if let remaining {
-            // Reserve for flights not known to be in the snapshot. Within a
-            // window, replies can only decrease the locally available quota.
+            // Reserve for flights not reflected in the snapshot; remaining quota never rises within a window.
             available = max(0, min(limit ?? remaining, remaining) - inFlight(for: key))
         } else {
-            // A limit is an upper bound, not a snapshot of available quota. If
-            // no snapshot is known, wait for the advertised reset before probing.
+            // Limit bounds capacity but cannot grant quota without a Remaining snapshot.
             available = min(prior?.remaining ?? 0, limit ?? 0)
         }
 
@@ -294,8 +284,7 @@ actor RESTRateLimiter {
         if let prior, (sameWindow && (prior.hasRelativeTiming || relative == nil)) || (delay == nil && prior.resetAt > now) {
             resetAt = prior.resetAt
         } else {
-            // Malformed or absent timing gets a bounded hold and another
-            // single probe at expiry. Never infer a new window's capacity.
+            // Unknown timing permits one probe after a bounded hold, not a quota refill.
             resetAt = max(prior?.resetAt ?? now, now.advanced(by: .seconds(max(delay ?? 1, 0.05))))
         }
         bucket.window = Window(
@@ -367,8 +356,7 @@ actor RESTRateLimiter {
                     }
                     nextWake = earlier(nextWake, window.resetAt)
                 } else if active == 0 {
-                    // An unknown or expired window admits one probe, after all
-                    // flights charged to the previous window have finished.
+                    // Probe an unknown or expired window only after prior flights drain.
                     if bucket.window != nil {
                         bucket.window = nil
                         bucket.revision &+= 1
@@ -413,8 +401,7 @@ actor RESTRateLimiter {
         let threshold = policy.maximumTracked
         let tracked = buckets[requested] != nil
         if bindings.count < threshold && buckets.count < threshold { return true }
-        // Known routes do not need another entry to admit work. If replies
-        // grow the cache past the threshold, even known routes face backpressure.
+        // Bucket discovery can push the cache past its cap, throttling even known routes.
         if tracked && bindings.count <= threshold && buckets.count <= threshold { return true }
 
         let now = clock.now()
@@ -495,8 +482,7 @@ actor RESTRateLimiter {
     }
 
     private func cooldown(for advice: RetryAdvice, from now: Instant) -> Instant {
-        // Missing timing does not authorize a retry. Temporarily hold other
-        // requests to the affected scope rather than immediately probing again.
+        // Hold the affected scope even when missing timing prevents a retry.
         now.advanced(by: .seconds(max(advice.delay ?? 5, 0.05)))
     }
 
@@ -511,8 +497,7 @@ actor RESTRateLimiter {
     }
 
     private func seconds(_ value: Double?) -> Double? {
-        // Bound conversion to a representable clock duration. Non-finite and
-        // implausibly large values are not usable protocol timing.
+        // Bound timing before converting it to a clock duration.
         guard let value, value >= 0, value <= 10_000_000_000 else { return nil }
         return value
     }

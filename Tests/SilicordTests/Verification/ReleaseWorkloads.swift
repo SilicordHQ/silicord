@@ -212,14 +212,12 @@ struct ReleaseWorkloads {
                 try await socket.waitForWrites(1)
                 try await socket.process(gatewayReady)
 
-                // Hold the consumer until every frame has been processed. Bound the
-                // fixture's input as well, so it cannot hide growth in the event buffer.
+                // Bound fixture input so it cannot mask event buffer growth.
                 let initialReads = socket.reads
                 for offset in stride(from: 0, to: frames.count, by: 128) {
                     for index in offset..<(offset + 128) {
                         if mixed, index % 8 < mixedFrames.count {
                             let fixture = mixedFrames[index % 8]
-                            // Periodically put a large, structured update in the retained buffer.
                             let body = cycle.isMultiple(of: 40) && index % 8 == 1
                                 ? #"{"id":"1170000000000000000","channel_id":"22","embeds":[{"description":"\#(filler)"}]}"#
                                 : nil

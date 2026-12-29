@@ -81,7 +81,6 @@ struct InteractionDispatcherTests {
         try await fixture.checkCallback(1, sequence: 47, type: 8)
         #expect(handled.withLock { $0 } == [fixture.id(42)])
 
-        // Overflow the public Gateway buffer while nobody consumes it.
         for sequence in 48...350 { socket.inject(dispatch(sequence)) }
         try await eventually { socket.reads >= 312 }
         fixture.gateway.time.advance(by: .seconds(2))
@@ -220,7 +219,7 @@ struct InteractionDispatcherTests {
 
         // The response state protects the identity even after ingress deduplication expires.
         fixture.gateway.time.advance(by: .seconds(3))
-        // Use the same ID and a newly received frame; this test clock deliberately freezes wall time.
+        // This fixture freezes wall time so a fresh receipt can reuse the same ID.
         try await socket.process(fixture.frame(45, identity: 42, token: secondaryResponseToken))
         try await fixture.waitFor(.duplicate, sequence: 45)
         #expect(await fixture.wire.count == 3)

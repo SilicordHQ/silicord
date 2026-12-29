@@ -143,14 +143,13 @@ public struct DiscordCommandRouter: Sendable {
     private let commands: [CommandRouteKey: CompiledCommandRoute]
     private let order: [CommandRouteKey]
 
-    /// Validates definition shapes and builds the canonical path table.
+    /// Validates definitions and handler paths. Scope-specific installation settings are checked at deploy time.
     public init(applicationID: ApplicationID, routes: [DiscordCommandRoute]) throws {
         self.applicationID = applicationID
         definitions = routes.map(\.definition)
         var commands: [CommandRouteKey: CompiledCommandRoute] = [:]
         var order: [CommandRouteKey] = []
         for route in routes {
-            // Registration-only installation settings are validated for the chosen scope at deploy.
             let write = try CommandWrite(route.definition, scope: nil)
             guard let type = write.type, let kind = DiscordApplicationCommand.Kind(rawValue: type) else {
                 throw DiscordCommandRouterError.wrongHandlerKind
@@ -176,12 +175,10 @@ public struct DiscordCommandRouter: Sendable {
         return .init(applicationID: applicationID, registrations: registrations, bindings: bindings.routes)
     }
 
-    /// Explicitly upserts each definition, in order, in exactly one registration scope.
+    /// Upserts definitions in order in one scope, without deleting other commands.
     ///
-    /// Never deletes commands or bulk-overwrites the scope. A failure stops further
-    /// writes and exposes previously confirmed bindings in `DiscordCommandDeploymentError.completed`.
-    /// No changes are rolled back. A failed or cancelled HTTP operation may have changed
-    /// Discord's state without returning a usable record; reconcile with REST before relying on it.
+    /// On failure, writes stop without rollback. `DiscordCommandDeploymentError.completed`
+    /// contains confirmed bindings. After an unconfirmed write, reconcile with REST.
     public func deploy(
         using rest: DiscordRESTClient, in scope: DiscordApplicationCommandScope
     ) async throws -> DiscordPreparedCommandRouter {
