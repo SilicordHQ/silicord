@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fetch and edit guild snapshots, list the bot's guilds with pagination and optional counts, and leave a guild.
+- Read guild previews, widget settings and public widgets, vanity invite usage, welcome screens, and onboarding configuration.
+- Preserve unknown guild feature identifiers and setting values, exact permission bitsets, and omitted versus null guild edits.
+
 ## v0.3.0
 
 - Define slash, user, and message commands with typed options, subcommands, choices, autocomplete configuration, localization, and attachment filters.

@@ -70,9 +70,9 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
 
     func send(
         _ method: DiscordHTTPMethod, to route: DiscordRoute, body: DiscordRequestBody? = nil,
-        auditLogReason: String?
+        auditLogReason: String?, accept: String = "application/json"
     ) async throws -> Data {
-        var request = request(method, route: route, body: body)
+        var request = request(method, route: route, body: body, accept: accept)
         if let auditLogReason {
             let unreserved = CharacterSet(
                 charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~"
@@ -164,12 +164,14 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
     /// Reflection omits all client internals, including credentials.
     public var customMirror: Mirror { Mirror(self, children: [:], displayStyle: .class) }
 
-    private func request(_ method: DiscordHTTPMethod, route: DiscordRoute, body: DiscordRequestBody?) -> URLRequest {
+    private func request(
+        _ method: DiscordHTTPMethod, route: DiscordRoute, body: DiscordRequestBody?, accept: String
+    ) -> URLRequest {
         var request = URLRequest(url: route.url)
         request.httpMethod = method.rawValue
         request.setValue("Bot \(botToken)", forHTTPHeaderField: "Authorization")
         request.setValue(discordUserAgent, forHTTPHeaderField: "User-Agent")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(accept, forHTTPHeaderField: "Accept")
         if let body {
             request.httpBody = body.data
             request.setValue(body.contentType, forHTTPHeaderField: "Content-Type")

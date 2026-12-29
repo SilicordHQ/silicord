@@ -100,6 +100,25 @@ Application emoji updates accept only a name. Guild emoji operations share
 one in-flight slot and cooldown per guild because Discord's quota headers for
 these routes may be inaccurate.
 
+### Working with guilds
+
+Use ``DiscordRESTClient/guild(_:withCounts:)`` for a full REST snapshot. A
+page from ``DiscordRESTClient/currentUserGuilds(before:after:limit:shard:withCounts:)``
+contains only ``DiscordPartialGuild`` entries, with base permissions relative
+to the bot and no channel overwrites. Request approximate counts as needed.
+For bots using large-bot sharding, page through each REST shard partition.
+
+``DiscordRESTClient/guildPreview(_:)`` also works outside the bot's guilds
+when the target is discoverable. Metadata reads cover widget settings, widget
+JSON and PNG, vanity invite usage, welcome screens, and onboarding. Widget
+members are anonymized and their IDs cannot be used as user Snowflakes.
+
+Pass a ``DiscordGuildEdit`` to ``DiscordRESTClient/modifyGuild(_:with:auditLogReason:)``.
+Leave settings omitted to avoid sending them, use `.null` for explicit null,
+or `.value` to replace a nullable setting. Discord checks permissions and
+feature requirements. Use ``DiscordRESTClient/leaveGuild(_:)`` to remove the bot.
+These requests use the same authentication and rate limiter as other REST calls.
+
 ### Managing application commands
 
 Call ``DiscordRESTClient/applicationCommands(for:)`` with the application's ID,
@@ -335,6 +354,30 @@ and [Discord's rate limit reference](https://docs.discord.com/developers/topics/
 - ``DiscordEmojiImage``
 - ``DiscordGuildEmojiRoles``
 - ``DiscordEmojiRequestError``
+
+### Guild resources and settings
+
+- ``DiscordGuild``
+- ``DiscordPartialGuild``
+- ``DiscordGuildPreview``
+- ``DiscordGuildIncidents``
+- ``DiscordRole``
+- ``DiscordSticker``
+- ``DiscordGuildWidgetSettings``
+- ``DiscordGuildWidget``
+- ``DiscordGuildWidgetImageStyle``
+- ``DiscordGuildVanityURL``
+- ``DiscordGuildWelcomeScreen``
+- ``DiscordGuildOnboarding``
+- ``DiscordGuildEdit``
+- ``DiscordGuildField``
+- ``DiscordGuildImage``
+- ``DiscordGuildFeature``
+- ``DiscordGuildVerificationLevel``
+- ``DiscordGuildNotificationLevel``
+- ``DiscordGuildContentFilter``
+- ``DiscordGuildSystemChannelFlags``
+- ``DiscordGuildRequestError``
 
 ### Application commands
 

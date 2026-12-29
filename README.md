@@ -96,6 +96,25 @@ top-level channel, guild, and webhook IDs as `.majorParameter`. Use `send` for
 raw or empty responses and `decode` for JSON. Non-successful HTTP responses
 throw `DiscordAPIError`.
 
+### Guilds
+
+Use `rest.guild(guildID, withCounts: true)` for a full guild snapshot and
+`rest.currentUserGuilds(after: lastGuildID, limit: 200)` for a page of guilds
+the bot belongs to. Omit the bound on the first request. List entries are
+partial and include the bot's guild permissions, not channel permissions.
+The list also accepts `before`, optional approximate counts, and a `shard`
+partition for apps using Discord's large-bot sharding.
+
+Use `guildPreview` for a preview, including of discoverable guilds the bot
+hasn't joined. The REST client also reads widget settings, public widget JSON
+and PNG, vanity invite usage, welcome screens, and onboarding configuration.
+
+To change settings, pass a `DiscordGuildEdit` to `modifyGuild(_:with:auditLogReason:)`.
+For example, set `edit.description = .null` to clear a description, or
+`edit.description = .value("New description")` to replace it. An omitted
+setting stays unchanged. Discord enforces permissions and feature requirements.
+`leaveGuild` removes the authenticated bot from that guild.
+
 ### Application commands
 
 Use `rest.applicationCommands(for: applicationID)` to manage slash, user,

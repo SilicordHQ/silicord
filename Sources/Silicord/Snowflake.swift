@@ -83,6 +83,12 @@ public enum SnowflakeKind {
     public enum Attachment {}
     /// The kind of a custom emoji identifier.
     public enum Emoji {}
+    /// The kind of a sticker identifier.
+    public enum Sticker {}
+    /// The kind of a guild onboarding prompt identifier.
+    public enum GuildOnboardingPrompt {}
+    /// The kind of a guild onboarding option identifier.
+    public enum GuildOnboardingOption {}
     /// The kind of an application identifier.
     public enum Application {}
     /// The kind of an application command identifier.
@@ -113,6 +119,12 @@ public typealias MessageID = Snowflake<SnowflakeKind.Message>
 public typealias AttachmentID = Snowflake<SnowflakeKind.Attachment>
 /// A Discord custom emoji identifier. Unicode emoji have no Snowflake ID.
 public typealias EmojiID = Snowflake<SnowflakeKind.Emoji>
+/// A Discord sticker identifier.
+public typealias StickerID = Snowflake<SnowflakeKind.Sticker>
+/// A Discord guild onboarding prompt identifier.
+public typealias GuildOnboardingPromptID = Snowflake<SnowflakeKind.GuildOnboardingPrompt>
+/// A Discord guild onboarding option identifier.
+public typealias GuildOnboardingOptionID = Snowflake<SnowflakeKind.GuildOnboardingOption>
 /// A Discord application identifier.
 public typealias ApplicationID = Snowflake<SnowflakeKind.Application>
 /// A Discord application command identifier.
