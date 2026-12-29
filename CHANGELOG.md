@@ -7,6 +7,8 @@
 - Preserve unknown guild feature identifiers and setting values, exact permission bitsets, and omitted versus null guild edits.
 - Decode guild channels, categories, threads, and direct messages with typed details while retaining the existing channel lookup API.
 - List visible guild channels; create, edit, reorder, and delete channels; and set or remove role and member permission overwrites with exact permission bitsets. Edit existing threads without adding thread creation, listing, or membership operations.
+- Fetch, page through, search, and edit guild members. Add or remove individual role assignments and kick members. Partial member profiles preserve omissions and unknown flag bits.
+- List, fetch, create, edit, reorder, and delete guild roles. Preserve role tags, modern colors, and exact permission bitsets, and distinguish omitted fields from explicit nulls in member and role writes.
 
 ## v0.3.0
 

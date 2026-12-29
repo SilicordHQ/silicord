@@ -36,7 +36,7 @@ public struct DiscordGatewayReactionEmoji: Decodable, Equatable, Sendable {
     }
 }
 
-/// Core guild member information attached to a Gateway message or reaction.
+/// A partial guild member profile, as supplied in Gateway and interaction payloads.
 public struct DiscordGatewayMember: Decodable, Equatable, Sendable {
     /// The member's user, when supplied. Message author context omits it.
     public let user: DiscordUser?
@@ -58,6 +58,10 @@ public struct DiscordGatewayMember: Decodable, Equatable, Sendable {
     public let isMuted: Bool?
     /// The member's flag bits, including unknown bits, when supplied.
     public let flags: UInt64?
+    /// The typed flags, without defaulting an omitted field to an empty set.
+    public var memberFlags: DiscordGuildMemberFlags? {
+        flags.map(DiscordGuildMemberFlags.init(rawValue:))
+    }
     /// Whether member screening is pending, when supplied.
     public let isPending: Bool?
     /// When the member's timeout expires, if set.

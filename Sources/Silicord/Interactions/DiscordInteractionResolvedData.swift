@@ -130,9 +130,11 @@ public struct DiscordInteractionRole: Decodable, Equatable, Sendable {
     public let isMentionable: Bool?
     /// Role flag bits, when supplied.
     public let flags: UInt64?
+    /// Metadata for managed or special roles, when supplied.
+    public let tags: DiscordRole.Tags?
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, color, colors, icon, position, permissions, flags
+        case id, name, color, colors, icon, position, permissions, flags, tags
         case isHoisted = "hoist"
         case unicodeEmoji = "unicode_emoji"
         case isManaged = "managed"

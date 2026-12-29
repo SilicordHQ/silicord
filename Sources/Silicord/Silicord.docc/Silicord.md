@@ -119,6 +119,60 @@ or `.value` to replace a nullable setting. Discord checks permissions and
 feature requirements. Use ``DiscordRESTClient/leaveGuild(_:)`` to remove the bot.
 These requests use the same authentication and rate limiter as other REST calls.
 
+### Managing guild members and roles
+
+Use ``DiscordRESTClient/guildMember(_:in:)`` to fetch a ``DiscordGuildMember``.
+The result has a user and assigned role IDs. Its profile, also used for partial
+Gateway and interaction payloads, keeps missing data unset instead of substituting
+empty lists, false, or zero. A guest may have no join timestamp. Read known flags
+through ``DiscordGuildMemberFlags`` without losing unfamiliar bits.
+
+``DiscordRESTClient/guildMembers(in:after:limit:)`` lists one page. To continue,
+set `after` to the highest user ID from the last page. The application must have
+access to the privileged `GUILD_MEMBERS` intent, even for REST-only clients.
+``DiscordRESTClient/searchGuildMembers(in:query:limit:)`` matches username or
+nickname prefixes without a cursor. Both limits are 1...1000, defaulting to 1
+on Discord. To get the bot's member, pass its user ID to the ordinary member
+endpoint. Get Current User Guild Member requires the `guilds.members.read`
+OAuth2 scope and is not exposed by this bot client.
+
+Pass a ``DiscordGuildMemberEdit`` to
+``DiscordRESTClient/modifyGuildMember(_:in:with:auditLogReason:)``.
+`.omitted` sends no key. Use `.null` to clear a nickname, disconnect a member
+from voice, or end a timeout, and `.value([])` to clear assignable roles. Prefer
+``DiscordRESTClient/addGuildMemberRole(_:to:in:auditLogReason:)`` or
+``DiscordRESTClient/removeGuildMemberRole(_:from:in:auditLogReason:)`` when
+changing only one assignment. A successful member edit may return no snapshot.
+``DiscordRESTClient/removeGuildMember(_:from:auditLogReason:)`` kicks the member.
+
+Both ``DiscordRESTClient/guildRoles(_:)`` and ``DiscordRESTClient/guildRole(_:in:)``
+return the same ``DiscordRole`` type used in a guild snapshot. Role tags use null
+markers for Booster, purchasable, and linked roles; absence means the tag is not
+set. Use ``DiscordGuildRoleSettings`` for creation or editing, with
+``DiscordGuildRoleColors`` for modern color settings. Role icons and enhanced
+colors depend on guild features. Reordering with
+``DiscordRESTClient/modifyGuildRolePositions(in:with:auditLogReason:)``
+returns the guild's roles. ``DiscordRESTClient/deleteGuildRole(_:in:auditLogReason:)``
+permanently deletes a role and removes its assignments.
+
+Discord is authoritative for permissions and role hierarchy. Manage Roles only
+allows assigning, changing, or sorting roles below the bot's highest role, and
+the bot cannot grant permissions it lacks. Managed roles may be restricted.
+Kicking and changing another member's nickname also depend on the target's
+highest role. Voice changes require the relevant voice permissions and state;
+moving requires both Move Members and permission to connect to the destination.
+Timeouts require Moderate Members and cannot target owners or administrators.
+Editing member flags requires Manage Guild, Manage Roles, or all three of
+Moderate Members, Kick Members, and Ban Members. Silicord does not resolve these
+conditions from cached state or fetch them as a preflight.
+
+Member and role writes support audit-log reasons and share the REST limiter.
+Kicks, reassignment, role deletion, and timeouts have real consequences. REST
+success does not wait for Gateway events. Cancellation or a failure after
+sending does not imply rollback; read the resource to reconcile uncertain state.
+See Discord's [Guild Resource](https://docs.discord.com/developers/resources/guild)
+and [Permissions](https://docs.discord.com/developers/topics/permissions).
+
 ### Managing channels
 
 Use ``DiscordRESTClient/channel(_:)`` to fetch a ``DiscordChannel``. The original
@@ -419,6 +473,18 @@ and [Discord's rate limit reference](https://docs.discord.com/developers/topics/
 - ``DiscordGuildContentFilter``
 - ``DiscordGuildSystemChannelFlags``
 - ``DiscordGuildRequestError``
+
+### Guild members and roles
+
+- ``DiscordGuildMember``
+- ``DiscordPartialGuildMember``
+- ``DiscordGuildMemberFlags``
+- ``DiscordGuildMemberEdit``
+- ``DiscordGuildMemberRequestError``
+- ``DiscordGuildRoleSettings``
+- ``DiscordGuildRoleColors``
+- ``DiscordGuildRolePositionEdit``
+- ``DiscordGuildRoleRequestError``
 
 ### Channel resources and settings
 

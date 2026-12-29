@@ -114,6 +114,22 @@ struct Consumer {
         var settings = DiscordGuildChannelSettings()
         settings.parentID = .null
         _ = try DiscordRequestBody.json(DiscordGuildChannelEdit(settings: settings))
+        let member = try JSONDecoder().decode(DiscordGuildMember.self, from: Data(
+            #"{"user":{"id":"18446744073709551615","username":"fixture","discriminator":"0"},"roles":["42"],"flags":4}"#.utf8
+        ))
+        precondition(member.user.id.rawValue == UInt64.max && member.roles == [RoleID(rawValue: 42)])
+        precondition(member.profile.memberFlags?.contains(.bypassesVerification) == true)
+        let partial = try JSONDecoder().decode(DiscordPartialGuildMember.self, from: Data(#"{"nick":"fixture"}"#.utf8))
+        precondition(partial.user == nil && partial.nickname == "fixture")
+        var memberEdit = DiscordGuildMemberEdit()
+        memberEdit.communicationDisabledUntil = .null
+        _ = try DiscordRequestBody.json(memberEdit)
+        var roleSettings = DiscordGuildRoleSettings(name: .value("Fixture"))
+        guard let bits = DiscordPermissionBits("18446744073709551617") else { preconditionFailure("Expected permission bits") }
+        roleSettings.permissions = .value(bits)
+        roleSettings.colors = .value(.init(primary: .value(0x12_34_56), secondary: .null))
+        _ = try DiscordRequestBody.json(roleSettings)
+        _ = try DiscordRequestBody.json([DiscordGuildRolePositionEdit(id: .init(rawValue: 42), position: .value(1))])
         let rest = try DiscordRESTClient(botToken: "fixture-not-a-credential")
         let client = DiscordClient(rest: rest, intents: [.guildMessages, .messageContent])
         precondition(client.rest === rest)

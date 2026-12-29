@@ -115,6 +115,43 @@ For example, set `edit.description = .null` to clear a description, or
 setting stays unchanged. Discord enforces permissions and feature requirements.
 `leaveGuild` removes the authenticated bot from that guild.
 
+### Guild members and roles
+
+Use `rest.guildMember(userID, in: guildID)` for one member. The result has a
+`DiscordUser`, assigned role IDs, and a profile with nickname, avatar, membership
+timestamps, screening state, timeout, and flags. Partial Gateway and interaction
+profiles leave unavailable data unset.
+
+`guildMembers(in:after:limit:)` returns one page. Use the highest user ID in
+that page as the next `after` cursor. Discord defaults to one entry, and the
+limit can be 1...1000. Listing requires the privileged Guild Members intent
+for the bot application, regardless of the Gateway connection's intents.
+`searchGuildMembers(in:query:limit:)` matches username or nickname prefixes
+and does not use a cursor. Use the bot's user ID with `guildMember` to fetch
+its own membership; the separate current-user route requires OAuth2.
+
+Pass a `DiscordGuildMemberEdit` to `modifyGuildMember` to change a nickname,
+replace role assignments, change server mute or deafen, move or disconnect a
+member in voice, set or clear a timeout, or change editable flags. For example,
+`edit.communicationDisabledUntil = .null` removes a timeout; omitting the field
+leaves it unchanged. Use `addGuildMemberRole` and `removeGuildMemberRole` for a
+single assignment instead of replacing the list. `removeGuildMember` kicks the
+member from the guild.
+
+`guildRoles` and `guildRole` return the same `DiscordRole` used in guild
+snapshots, including available tags, modern color data, and exact permission
+bits. Use `DiscordGuildRoleSettings` to create or modify a role and
+`DiscordGuildRolePositionEdit` to reorder roles. `deleteGuildRole` permanently
+deletes a role and removes its assignments.
+
+Role reassignment, role deletion, kicks, and timeout changes affect real users.
+All member and role writes support audit-log reasons. Discord checks effective
+permissions, hierarchy, managed-role and feature restrictions, and target
+eligibility. For example, Manage Roles does not authorize editing higher roles
+or granting permissions the bot lacks, and guild owners and administrators
+cannot be timed out. REST success does not wait for Gateway delivery; cancellation
+or a failed response after sending does not mean the mutation was rolled back.
+
 ### Channels
 
 Use `rest.channel(channelID)` to fetch a channel by ID. Its `kind` and

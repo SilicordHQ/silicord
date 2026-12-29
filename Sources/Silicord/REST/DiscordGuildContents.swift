@@ -1,4 +1,4 @@
-/// Core fields of a role returned with a full guild snapshot.
+/// A role returned by the guild and guild role REST endpoints.
 public struct DiscordRole: Decodable, Equatable, Sendable {
     /// The same color object returned for interaction roles.
     public typealias Colors = DiscordInteractionRole.Colors
@@ -15,14 +15,55 @@ public struct DiscordRole: Decodable, Equatable, Sendable {
     public let isHoisted: Bool
     public let isManaged: Bool
     public let isMentionable: Bool
+    /// Role flag bits, including unknown bits, when supplied.
     public let flags: UInt64?
+    public let tags: Tags?
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, permissions, position, color, colors, icon, flags
+        case id, name, permissions, position, color, colors, icon, flags, tags
         case unicodeEmoji = "unicode_emoji"
         case isHoisted = "hoist"
         case isManaged = "managed"
         case isMentionable = "mentionable"
+    }
+}
+
+extension DiscordRole {
+    /// Links to the role's managing resources and markers for special role types.
+    public struct Tags: Decodable, Equatable, Sendable {
+        public let botID: UserID?
+        public let integrationID: IntegrationID?
+        public let subscriptionListingID: RoleSubscriptionListingID?
+        public let isPremiumSubscriber: Bool
+        public let isAvailableForPurchase: Bool
+        public let isGuildConnection: Bool
+
+        private enum CodingKeys: String, CodingKey {
+            case botID = "bot_id"
+            case integrationID = "integration_id"
+            case subscriptionListingID = "subscription_listing_id"
+            case isPremiumSubscriber = "premium_subscriber"
+            case isAvailableForPurchase = "available_for_purchase"
+            case isGuildConnection = "guild_connections"
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let fields = try decoder.container(keyedBy: CodingKeys.self)
+            botID = try fields.decodeIfPresent(UserID.self, forKey: .botID)
+            integrationID = try fields.decodeIfPresent(IntegrationID.self, forKey: .integrationID)
+            subscriptionListingID = try fields.decodeIfPresent(RoleSubscriptionListingID.self, forKey: .subscriptionListingID)
+            isPremiumSubscriber = try Self.marker(.isPremiumSubscriber, in: fields)
+            isAvailableForPurchase = try Self.marker(.isAvailableForPurchase, in: fields)
+            isGuildConnection = try Self.marker(.isGuildConnection, in: fields)
+        }
+
+        private static func marker(_ key: CodingKeys, in fields: KeyedDecodingContainer<CodingKeys>) throws -> Bool {
+            guard fields.contains(key) else { return false }
+            guard try fields.decodeNil(forKey: key) else {
+                throw DecodingError.dataCorruptedError(forKey: key, in: fields, debugDescription: "Expected a null role tag.")
+            }
+            return true
+        }
     }
 }
 

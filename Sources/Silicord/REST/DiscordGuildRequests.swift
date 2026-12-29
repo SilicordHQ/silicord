@@ -1,6 +1,6 @@
 import Foundation
 
-/// A change to an optional, nullable guild or guild channel setting.
+/// A change to an optional, nullable guild resource setting.
 public enum DiscordGuildField<Value: Sendable>: Sendable {
     /// Leave the setting unchanged.
     case omitted
@@ -24,7 +24,7 @@ public enum DiscordGuildField<Value: Sendable>: Sendable {
     }
 }
 
-/// Image bytes for a guild icon, splash, or banner.
+/// Image bytes for a guild icon, splash, banner, or role icon.
 public struct DiscordGuildImage: Encodable, Sendable {
     public enum Format: String, Sendable {
         case jpeg = "image/jpeg"

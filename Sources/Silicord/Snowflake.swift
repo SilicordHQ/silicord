@@ -99,6 +99,10 @@ public enum SnowflakeKind {
     public enum ApplicationCommandVersion {}
     /// The kind of a role identifier.
     public enum Role {}
+    /// The kind of a guild integration identifier.
+    public enum Integration {}
+    /// The kind of a role subscription listing identifier.
+    public enum RoleSubscriptionListing {}
     /// The kind of an interaction identifier.
     public enum Interaction {}
     /// The kind of a user-or-role option identifier.
@@ -137,6 +141,10 @@ public typealias ApplicationCommandID = Snowflake<SnowflakeKind.ApplicationComma
 public typealias ApplicationCommandVersion = Snowflake<SnowflakeKind.ApplicationCommandVersion>
 /// A Discord role identifier.
 public typealias RoleID = Snowflake<SnowflakeKind.Role>
+/// A Discord guild integration identifier.
+public typealias IntegrationID = Snowflake<SnowflakeKind.Integration>
+/// A Discord role subscription listing identifier.
+public typealias RoleSubscriptionListingID = Snowflake<SnowflakeKind.RoleSubscriptionListing>
 
 /// A Discord webhook identifier.
 public typealias WebhookID = Snowflake<SnowflakeKind.Webhook>

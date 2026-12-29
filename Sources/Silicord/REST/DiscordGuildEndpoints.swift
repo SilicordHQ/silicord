@@ -90,7 +90,7 @@ extension DiscordRESTClient {
         try await decode(DiscordGuildOnboarding.self, method: .get, from: guildRoute(id, resource: "onboarding"))
     }
 
-    private func guildPath(_ id: GuildID) -> [DiscordRoute.Segment] {
+    func guildPath(_ id: GuildID) -> [DiscordRoute.Segment] {
         [.literal("guilds"), .majorParameter(id.description)]
     }
 
