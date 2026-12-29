@@ -15,10 +15,14 @@ struct GatewayInteractionIngressTests {
 
         let reads = socket.reads
         let receivedAt = f.environment.now()
-        for sequence in 42..<312 { socket.inject(dispatch(sequence)) }
+        for sequence in 42..<312 {
+            socket.inject(#"{"op":0,"s":\#(sequence),"t":"GUILD_UPDATE","d":{"id":"456","name":"Fixture"}}"#)
+        }
         socket.inject(interactionDispatch(sequence: 312))
         socket.inject(interactionDispatch(sequence: 313, token: #""synthetic-rejected__017_U4LA""#))
-        for sequence in 314...593 { socket.inject(dispatch(sequence)) }
+        for sequence in 314...593 {
+            socket.inject(#"{"op":0,"s":\#(sequence),"t":"CHANNEL_UPDATE","d":{"id":"700","type":0}}"#)
+        }
         try await eventually { socket.reads == reads + 552 }
 
         // Neither stream has a waiting consumer. The public buffer has already lost both observations.
@@ -43,17 +47,19 @@ struct GatewayInteractionIngressTests {
         #expect(await receipts.next() == nil)
         #expect(!handoff.ingress.offer(admission))
 
-        let first = try #require(await eventsIterator.next())
-        #expect(first.sequence == 338)
-        #expect(first.deliveryIndex == 298)
-        #expect(first.sessionIndex == ready.sessionIndex)
-        #expect(first.droppedEvents(since: ready) == 296)
-        for sequence in 339...593 {
+        var previous = ready
+        for sequence in 338...593 {
             let event = try #require(await eventsIterator.next())
             #expect(event.sequence == Int64(sequence))
             #expect(event.deliveryIndex == UInt64(sequence - 40))
             #expect(event.sessionIndex == ready.sessionIndex)
-            #expect(event.name == "FUTURE_EVENT")
+            #expect(event.droppedEvents(since: previous) == (sequence == 338 ? 296 : 0))
+            guard case .channelUpdate(let channel) = event.payload else {
+                Issue.record("Expected a typed channel update in the public buffer.")
+                return
+            }
+            #expect(channel.id == ChannelID(rawValue: 700))
+            previous = event
         }
         #expect(try await eventsIterator.next() == nil)
         #expect(f.sockets.count == 1)

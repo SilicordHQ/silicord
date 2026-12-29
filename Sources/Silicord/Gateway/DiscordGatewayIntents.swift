@@ -11,7 +11,7 @@ public struct DiscordGatewayIntents: OptionSet, Sendable {
 
     /// Guild, role, channel, and thread lifecycle events, and guild channel pin updates.
     public static let guilds = Self(rawValue: 1 << 0)
-    /// Guild member events. Privileged.
+    /// Guild member events. Privileged. The bot's own member updates arrive even without this intent.
     public static let guildMembers = Self(rawValue: 1 << 1)
     /// Guild ban and audit log entry events.
     public static let guildModeration = Self(rawValue: 1 << 2)

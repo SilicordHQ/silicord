@@ -52,6 +52,58 @@ The v0.2.0 cases replace `.unknown` for these dispatch names. If you exhaustivel
 switch on ``DiscordGatewayEvent/Payload-swift.enum``, add cases for the new
 dispatches or a `default` if you can ignore events you do not handle.
 
+### Guild resource dispatches
+
+Use ``DiscordGatewayIntents/guilds`` (`GUILDS`) for:
+
+- `GUILD_CREATE`, `GUILD_UPDATE`, and `GUILD_DELETE`.
+- `CHANNEL_CREATE`, `CHANNEL_UPDATE`, and `CHANNEL_DELETE`.
+- `THREAD_CREATE`, `THREAD_UPDATE`, and `THREAD_DELETE`.
+- `GUILD_ROLE_CREATE`, `GUILD_ROLE_UPDATE`, and `GUILD_ROLE_DELETE`.
+
+`GUILD_MEMBER_ADD`, `GUILD_MEMBER_UPDATE`, and `GUILD_MEMBER_REMOVE` use the
+privileged ``DiscordGatewayIntents/guildMembers`` (`GUILD_MEMBERS`) intent.
+Discord sends the bot's own member updates even without that intent.
+
+A ``DiscordGatewayGuildCreate`` can deliver a startup guild, a guild
+recovering from an outage, or a newly joined guild. The unavailable form
+supplies only the guild ID. ``DiscordGatewayGuildDelete`` distinguishes an
+outage from leaving or being removed from a guild. Do not evict a guild on
+the assumption that every delete means the bot left.
+
+``DiscordGatewayGuild`` is used by the available create and by updates. It
+does not require REST-only fields. Nullable settings distinguish omission,
+null, and supplied values; absent values are not changes. Create also exposes
+the supplied channels, active visible threads, partial member profiles, and
+total member count. The supplied profiles are not a roster. Discord limits
+the list based on guild size and intents; without `GUILD_PRESENCES` or for
+guilds over 75,000 members, the documented list is limited to the bot and
+members in voice channels.
+
+Channel create, update, and delete and thread updates reuse ``DiscordChannel``
+because Discord sends channel objects. Missing and null channel properties both
+decode as nil, so the object is not a merge patch. Channel and thread updates
+are not sent solely for changes to `last_message_id`. ``DiscordGatewayThreadCreate``
+adds the optional creation flag, and the channel can include the bot's
+membership if it was added to a private thread. ``DiscordGatewayThreadDelete``
+is a separate four-field payload rather than a channel object.
+
+``DiscordGatewayGuildRole`` wraps the shared role object for create and update.
+Role delete supplies only the guild and role IDs. Member add carries the
+guild ID and a ``DiscordGuildMember``, and can be sent for an existing member.
+``DiscordGatewayGuildMemberUpdate`` preserves omitted and null profile fields;
+it can also be sent when the embedded user changes.
+``DiscordGatewayGuildMemberRemove`` supplies the user, not their former member
+profile or the reason for removal.
+
+These dispatches no longer arrive as `.unknown` in v0.4.0. Update exhaustive
+payload switches or add a `default`. Malformed bodies still occupy their
+original position in the stream. After dropped events, reconcile derived
+state instead of treating the remaining stream as authoritative. Silicord
+does not cache guild state, hydrate payloads over REST, or request members
+automatically. See Discord's [Gateway Events](https://docs.discord.com/developers/events/gateway-events)
+and [Gateway intents](https://docs.discord.com/developers/events/gateway#list-of-intents).
+
 ### Working with messages
 
 Use `createMessage(_:in:allowedMentions:)` to send plain text and
@@ -434,6 +486,19 @@ and [Discord's rate limit reference](https://docs.discord.com/developers/topics/
 - ``DiscordGatewayReactionEmoji``
 - ``DiscordGatewayReactionSummary``
 - ``DiscordGatewayMember``
+
+### Guild resource events
+
+- ``DiscordGatewayGuildCreate``
+- ``DiscordGatewayGuild``
+- ``DiscordGatewayGuildDelete``
+- ``DiscordGatewayThreadCreate``
+- ``DiscordGatewayThreadDelete``
+- ``DiscordGatewayGuildRole``
+- ``DiscordGatewayGuildRoleDelete``
+- ``DiscordGatewayGuildMemberAdd``
+- ``DiscordGatewayGuildMemberUpdate``
+- ``DiscordGatewayGuildMemberRemove``
 
 ### Message operations
 

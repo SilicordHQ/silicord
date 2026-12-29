@@ -58,7 +58,7 @@ public struct DiscordChannelFlags: OptionSet, Codable, Sendable {
 ///
 /// A missing or null response field is nil. An empty array, zero, or false is
 /// preserved as a supplied value. Nested values are not synthesized for partial payloads.
-public struct DiscordChannel: Decodable, Sendable {
+public struct DiscordChannel: Decodable, Equatable, Sendable {
     /// The channel's identifier.
     public let id: ChannelID
     /// Discord's numeric channel type. Unknown values are preserved.
@@ -76,7 +76,7 @@ public struct DiscordChannel: Decodable, Sendable {
     /// The payload for this kind of channel.
     public let details: Details
 
-    public enum Details: Sendable {
+    public enum Details: Equatable, Sendable {
         /// A non-thread guild channel, including a category.
         case guild(DiscordGuildChannel)
         case thread(DiscordThreadChannel)
@@ -114,7 +114,7 @@ public struct DiscordChannel: Decodable, Sendable {
 }
 
 /// Data reported for a non-thread guild channel, including categories.
-public struct DiscordGuildChannel: Sendable {
+public struct DiscordGuildChannel: Equatable, Sendable {
     /// The ID reported as the channel's last activity. The resource may no longer exist.
     public enum LastActivity: Equatable, Sendable {
         case message(MessageID)
@@ -177,7 +177,7 @@ public struct DiscordGuildChannel: Sendable {
 }
 
 /// Settings reported for a voice or stage channel.
-public struct DiscordChannelVoiceSettings: Decodable, Sendable {
+public struct DiscordChannelVoiceSettings: Decodable, Equatable, Sendable {
     public let bitrate: Int?
     public let userLimit: Int?
     /// Nil when Discord chooses the region or does not report it.
@@ -194,7 +194,7 @@ public struct DiscordChannelVoiceSettings: Decodable, Sendable {
 }
 
 /// Settings reported for a forum or media channel.
-public struct DiscordChannelForumSettings: Decodable, Sendable {
+public struct DiscordChannelForumSettings: Decodable, Equatable, Sendable {
     public let availableTags: [DiscordForumTag]?
     public let defaultReactionEmoji: DiscordDefaultReaction?
     /// Discord's numeric default sort order, or nil when not set or not reported.
@@ -211,7 +211,7 @@ public struct DiscordChannelForumSettings: Decodable, Sendable {
 }
 
 /// A tag returned for a forum or media channel.
-public struct DiscordForumTag: Decodable, Sendable {
+public struct DiscordForumTag: Decodable, Equatable, Sendable {
     public let id: ForumTagID
     public let name: String
     public let moderated: Bool
@@ -226,7 +226,7 @@ public struct DiscordForumTag: Decodable, Sendable {
 }
 
 /// The default reaction for posts in a forum or media channel.
-public struct DiscordDefaultReaction: Codable, Sendable {
+public struct DiscordDefaultReaction: Codable, Equatable, Sendable {
     public let emojiID: EmojiID?
     public let emojiName: String?
 

@@ -1,7 +1,7 @@
 /// A guild member profile that may omit the embedded user, roles, or other fields.
 public typealias DiscordPartialGuildMember = DiscordGatewayMember
 
-/// A member returned by the guild member REST endpoints.
+/// A member with a user and role IDs, as returned by guild member REST endpoints and member add dispatches.
 public struct DiscordGuildMember: Decodable, Equatable, Sendable {
     /// The account this member represents.
     public let user: DiscordUser

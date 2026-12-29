@@ -9,6 +9,8 @@
 - List visible guild channels; create, edit, reorder, and delete channels; and set or remove role and member permission overwrites with exact permission bitsets. Edit existing threads without adding thread creation, listing, or membership operations.
 - Fetch, page through, search, and edit guild members. Add or remove individual role assignments and kick members. Partial member profiles preserve omissions and unknown flag bits. Member edits distinguish HTTP 204 from a missing snapshot on HTTP 200.
 - List, fetch, create, edit, reorder, and delete guild roles. Preserve role tags, modern colors, and exact permission bitsets, and distinguish omitted fields from explicit nulls in member and role writes.
+- Deliver typed Gateway guild, channel, thread, role, and member lifecycle events. Distinguish a guild outage from removal and preserve partial guild and member data without caching state or fetching members.
+- These dispatches replace `.unknown`. Update exhaustive `DiscordGatewayEvent.Payload` switches or add a default branch. The 256-event buffer and interaction admission are unchanged.
 
 ## v0.3.0
 

@@ -134,6 +134,36 @@ enum GatewayPayload: DecodableWithConfiguration, Sendable {
                 payload = fields.decodeBody(DiscordGatewayEvent.Payload.channelPinsUpdate)
             case "GUILD_EMOJIS_UPDATE":
                 payload = fields.decodeBody(DiscordGatewayEvent.Payload.guildEmojisUpdate)
+            case "GUILD_CREATE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.guildCreate)
+            case "GUILD_UPDATE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.guildUpdate)
+            case "GUILD_DELETE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.guildDelete)
+            case "CHANNEL_CREATE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.channelCreate)
+            case "CHANNEL_UPDATE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.channelUpdate)
+            case "CHANNEL_DELETE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.channelDelete)
+            case "THREAD_CREATE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.threadCreate)
+            case "THREAD_UPDATE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.threadUpdate)
+            case "THREAD_DELETE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.threadDelete)
+            case "GUILD_ROLE_CREATE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.guildRoleCreate)
+            case "GUILD_ROLE_UPDATE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.guildRoleUpdate)
+            case "GUILD_ROLE_DELETE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.guildRoleDelete)
+            case "GUILD_MEMBER_ADD":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.guildMemberAdd)
+            case "GUILD_MEMBER_UPDATE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.guildMemberUpdate)
+            case "GUILD_MEMBER_REMOVE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.guildMemberRemove)
             case "INTERACTION_CREATE":
                 let interaction = GatewayInteractionEnvelope(
                     from: try? fields.superDecoder(forKey: .d), sequence: sequence, receivedAt: receivedAt

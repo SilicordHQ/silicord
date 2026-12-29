@@ -33,7 +33,7 @@ public enum DiscordChannelOverwriteTarget: Equatable, Sendable {
 }
 
 /// An explicit permission overwrite returned by Discord.
-public struct DiscordChannelPermissionOverwrite: Decodable, Sendable {
+public struct DiscordChannelPermissionOverwrite: Decodable, Equatable, Sendable {
     public let target: DiscordChannelOverwriteTarget
     public let allow: DiscordPermissionBits
     public let deny: DiscordPermissionBits

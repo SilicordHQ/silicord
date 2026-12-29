@@ -232,6 +232,45 @@ In v0.2.0, these events produce new `DiscordGatewayEvent.Payload` cases instead
 of `.unknown`. Update exhaustive switches on that public enum or add a
 `default` branch if unhandled dispatches can be ignored.
 
+### Guild resource dispatches
+
+| Dispatches | Gateway intent |
+| --- | --- |
+| `GUILD_CREATE`, `GUILD_UPDATE`, `GUILD_DELETE` | `.guilds` (`GUILDS`) |
+| `CHANNEL_CREATE`, `CHANNEL_UPDATE`, `CHANNEL_DELETE` | `.guilds` |
+| `THREAD_CREATE`, `THREAD_UPDATE`, `THREAD_DELETE` | `.guilds` |
+| `GUILD_ROLE_CREATE`, `GUILD_ROLE_UPDATE`, `GUILD_ROLE_DELETE` | `.guilds` |
+| `GUILD_MEMBER_ADD`, `GUILD_MEMBER_UPDATE`, `GUILD_MEMBER_REMOVE` | `.guildMembers` (`GUILD_MEMBERS`, privileged). The bot receives its own member updates without it. |
+
+`.guildCreate` can deliver startup data, a guild becoming available again, or
+a newly joined guild. The payload is either `.available` with the supplied
+guild and resources or `.unavailable` with just its ID. A `.guildDelete` with
+`.unavailable` is an outage, not a removal. `.removed` means the bot left or
+was removed. `.guildUpdate` is Gateway data, not a complete REST snapshot.
+For its nullable fields and those on `.guildMemberUpdate`,
+`DiscordGatewayField` distinguishes omission from explicit null.
+
+The members supplied in `.guildCreate` are not a complete roster. Discord
+limits them based on intents and guild size. Without `GUILD_PRESENCES`, or
+when the guild has over 75,000 members, Discord documents that only the bot
+and members in voice channels are included. `.guildMemberAdd` can be sent for
+an existing member, and `.guildMemberRemove` supplies a user but no former
+member profile.
+
+Channel changes and thread updates supply a `DiscordChannel`. Its optional
+fields may be absent, including a channel's guild ID. `.threadCreate` also
+exposes `newlyCreated` when supplied and can arrive when the bot joins an
+existing thread. `.threadDelete` supplies only the thread, guild, and parent
+IDs and the channel type.
+
+These dispatches replace `.unknown` in v0.4.0. Update exhaustive payload
+switches or add a `default`. The public stream still keeps only the newest 256
+dispatches. If `droppedEvents(since:)` reports a gap, reconcile any derived
+state against an authoritative source. Resume cannot recover local drops.
+Silicord does not maintain a guild cache, hydrate events over REST, or request
+members automatically. See Discord's [Gateway Events](https://docs.discord.com/developers/events/gateway-events)
+and [Gateway intents](https://docs.discord.com/developers/events/gateway#list-of-intents).
+
 ### Interaction observations
 
 `INTERACTION_CREATE` delivers `.interactionCreate` with a token-free

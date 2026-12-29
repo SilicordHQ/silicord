@@ -1,7 +1,7 @@
 import Foundation
 
 /// Data reported for a one-to-one or group direct-message channel.
-public struct DiscordDirectMessageChannel: Decodable, Sendable {
+public struct DiscordDirectMessageChannel: Decodable, Equatable, Sendable {
     public let recipients: [DiscordUser]?
     public let lastMessageID: MessageID?
     public var lastPinTimestamp: Date? { lastPin?.value }
@@ -46,7 +46,7 @@ public struct DiscordDirectMessageChannel: Decodable, Sendable {
 }
 
 /// Data reported for announcement, public, and private threads.
-public struct DiscordThreadChannel: Decodable, Sendable {
+public struct DiscordThreadChannel: Decodable, Equatable, Sendable {
     /// The channel in which the thread was created.
     public let parentID: ChannelID?
     public let ownerID: UserID?
@@ -85,7 +85,7 @@ public struct DiscordThreadChannel: Decodable, Sendable {
 }
 
 /// Archive and invitation settings reported in a thread payload.
-public struct DiscordThreadMetadata: Decodable, Sendable {
+public struct DiscordThreadMetadata: Decodable, Equatable, Sendable {
     public let archived: Bool?
     /// Inactivity timeout in minutes.
     public let autoArchiveDuration: Int?
@@ -107,7 +107,7 @@ public struct DiscordThreadMetadata: Decodable, Sendable {
 }
 
 /// The thread membership included in a channel response.
-public struct DiscordThreadMember: Decodable, Sendable {
+public struct DiscordThreadMember: Decodable, Equatable, Sendable {
     public let threadID: ChannelID?
     public let userID: UserID?
     public var joinTimestamp: Date { joinTime.value }

@@ -39,11 +39,37 @@ struct Consumer {
     static func classify(_ payload: DiscordGatewayEvent.Payload) -> String {
         switch payload {
         case .interactionCreate(let observation): return interactionKind(observation)
+        case .guildCreate, .guildUpdate, .guildDelete, .channelCreate, .channelUpdate, .channelDelete,
+             .threadCreate, .threadUpdate, .threadDelete, .guildRoleCreate, .guildRoleUpdate, .guildRoleDelete,
+             .guildMemberAdd, .guildMemberUpdate, .guildMemberRemove:
+            return "guild resource"
         case .ready, .resumed, .messageCreate, .messageUpdate, .messageDelete, .messageDeleteBulk,
              .messageReactionAdd, .messageReactionRemove, .messageReactionRemoveAll, .messageReactionRemoveEmoji,
              .channelPinsUpdate, .guildEmojisUpdate, .unknown, .malformed:
             return "other"
         }
+    }
+
+    static func verifyGatewayResources() throws {
+        let decoder = JSONDecoder()
+        let id = GuildID(rawValue: 42)
+        let created = try decoder.decode(DiscordGatewayGuildCreate.self, from: Data(
+            #"{"id":"42","name":"fixture","members":[],"channels":[{"id":"43","type":0}]}"#.utf8
+        ))
+        guard case .available(let data) = created else { preconditionFailure("Expected an available guild") }
+        precondition(data.guild.id == id && data.members?.isEmpty == true)
+        precondition(data.channels?.first?.guildID == nil)
+        precondition(classify(.guildCreate(created)) == "guild resource")
+        let updated = try decoder.decode(DiscordGatewayGuild.self, from: Data(#"{"id":"42","icon":null}"#.utf8))
+        precondition(updated.icon == .null && updated.banner == .omitted && updated.name == nil)
+        let deleted = try decoder.decode(DiscordGatewayGuildDelete.self, from: Data(
+            #"{"id":"42","unavailable":true}"#.utf8
+        ))
+        precondition(deleted.guildID == id && deleted.disposition == .unavailable)
+        let thread = try decoder.decode(DiscordGatewayThreadDelete.self, from: Data(
+            #"{"id":"44","guild_id":"42","parent_id":"43","type":999}"#.utf8
+        ))
+        precondition(thread.kind.rawValue == 999 && thread.parentID == ChannelID(rawValue: 43))
     }
 
     // Previously INTERACTION_CREATE required decoding an .unknown body.
@@ -145,6 +171,7 @@ struct Consumer {
             preconditionFailure("A shut-down connection was restarted")
         } catch DiscordGatewayError.alreadyUsed {}
         try await verifyCommands(client)
+        try verifyGatewayResources()
         precondition(classify(.unknown(nil)) == "other")
         print("Public Silicord API checks passed.")
     }
@@ -162,13 +189,13 @@ grep -Eq '^[[:space:]]*minos 26\.6$' "$run/deployment.log"
 
 consumer_source="$consumer/Sources/Consumer/Consumer.swift"
 cp "$consumer_source" "$run/typed-consumer.swift"
-sed '/case \.interactionCreate(let observation): return interactionKind(observation)/d' "$run/typed-consumer.swift" > "$consumer_source"
+sed '/case \.guildCreate, \.guildUpdate, \.guildDelete,/,/return "guild resource"/d' "$run/typed-consumer.swift" > "$consumer_source"
 if swift build --package-path "$consumer" -c release -Xswiftc -warnings-as-errors > "$run/old-switch.log" 2>&1; then
-    echo "Expected the old exhaustive Gateway switch to fail without .interactionCreate" >&2
+    echo "Expected the old exhaustive Gateway switch to fail without the guild resource cases" >&2
     exit 1
 fi
 grep -F 'switch must be exhaustive' "$run/old-switch.log"
-grep -F '.interactionCreate' "$run/old-switch.log"
+grep -F '.guildCreate' "$run/old-switch.log"
 mv "$run/typed-consumer.swift" "$consumer_source"
 
 sed 's/"26.6"/"26.5"/' "$consumer/Package.swift" > "$run/older-package.swift"

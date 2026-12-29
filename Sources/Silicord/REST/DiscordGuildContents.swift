@@ -1,4 +1,4 @@
-/// A role returned by the guild and guild role REST endpoints.
+/// A role as supplied by guild REST endpoints and Gateway guild and role dispatches.
 public struct DiscordRole: Decodable, Equatable, Sendable {
     /// The same color object returned for interaction roles.
     public typealias Colors = DiscordInteractionRole.Colors

@@ -32,6 +32,36 @@ public struct DiscordGatewayEvent: Equatable, Sendable, CustomStringConvertible,
         case channelPinsUpdate(DiscordGatewayChannelPinsUpdate)
         /// A guild's emoji list changed.
         case guildEmojisUpdate(DiscordGatewayGuildEmojisUpdate)
+        /// A guild was delivered at startup, became available, or was joined.
+        case guildCreate(DiscordGatewayGuildCreate)
+        /// Discord supplied updated guild data, not a REST snapshot.
+        indirect case guildUpdate(DiscordGatewayGuild)
+        /// A guild became unavailable or the bot left or was removed.
+        case guildDelete(DiscordGatewayGuildDelete)
+        /// A guild channel was created.
+        indirect case channelCreate(DiscordChannel)
+        /// A channel was updated.
+        indirect case channelUpdate(DiscordChannel)
+        /// A channel was deleted.
+        indirect case channelDelete(DiscordChannel)
+        /// A thread was created or became relevant to the bot through membership.
+        indirect case threadCreate(DiscordGatewayThreadCreate)
+        /// A thread was updated.
+        indirect case threadUpdate(DiscordChannel)
+        /// A thread was deleted. Only its identifiers and type are supplied.
+        case threadDelete(DiscordGatewayThreadDelete)
+        /// A guild role was created.
+        indirect case guildRoleCreate(DiscordGatewayGuildRole)
+        /// A guild role was updated.
+        indirect case guildRoleUpdate(DiscordGatewayGuildRole)
+        /// A guild role was deleted.
+        case guildRoleDelete(DiscordGatewayGuildRoleDelete)
+        /// A member joined or Discord reported an existing member.
+        indirect case guildMemberAdd(DiscordGatewayGuildMemberAdd)
+        /// A member or its user object changed.
+        indirect case guildMemberUpdate(DiscordGatewayGuildMemberUpdate)
+        /// A user left or was removed from a guild.
+        indirect case guildMemberRemove(DiscordGatewayGuildMemberRemove)
         /// A token-free observation of an interaction, including unsupported or malformed variants.
         case interactionCreate(DiscordInteractionObservation)
         /// An unsupported event. Nil means its JSON exceeded the 64 KiB retention limit.

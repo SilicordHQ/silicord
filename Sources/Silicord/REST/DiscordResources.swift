@@ -129,7 +129,7 @@ public struct DiscordMessage: Decodable, Equatable, Sendable {
     }
 }
 
-struct DiscordTimestamp: Decodable {
+struct DiscordTimestamp: Decodable, Equatable, Sendable {
     let text: String
     let value: Date
 

@@ -276,7 +276,7 @@ public struct DiscordGatewayChannelPinsUpdate: Decodable, Equatable, Sendable {
     }
 }
 
-private extension KeyedDecodingContainer {
+extension KeyedDecodingContainer {
     func decodeIfSupplied<Value: Decodable>(_ key: Key) throws -> Value? {
         guard contains(key) else { return nil }
         return try decode(Value.self, forKey: key)
@@ -288,5 +288,9 @@ private extension KeyedDecodingContainer {
         guard contains(key) else { return .omitted }
         guard let wire = try decode(Wire?.self, forKey: key) else { return .null }
         return .value(transform(wire))
+    }
+
+    func decodeGatewayField<Value: Decodable>(_ key: Key) throws -> DiscordGatewayField<Value> {
+        try decodeGatewayField(key) { $0 }
     }
 }
