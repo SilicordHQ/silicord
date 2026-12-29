@@ -15,9 +15,12 @@ struct InteractionWorkloads {
         case "interaction-route": try route()
         case "interaction-ack":
             for run in 0...5 { try await acknowledge(count: run == 0 ? 32 : 512, report: run > 0) }
-        case "interaction-dispatch", "interaction-mixed":
-            let mixed = ProcessInfo.processInfo.environment["SILICORD_WORKLOAD"] == "interaction-mixed"
-            for run in 0...5 { try await dispatch(waves: run == 0 ? 4 : 64, mixed: mixed, report: run > 0) }
+        case "interaction-dispatch", "interaction-mixed", "interaction-guild-mixed":
+            let mode = ProcessInfo.processInfo.environment["SILICORD_WORKLOAD"]
+            for run in 0...5 {
+                try await dispatch(waves: run == 0 ? 4 : 64, mixed: mode != "interaction-dispatch",
+                                   resourceMixed: mode == "interaction-guild-mixed", report: run > 0)
+            }
         case "interaction-idle":
             for _ in 0..<3 { try await idle() }
         case "interaction-resources": try await resources()
@@ -166,7 +169,7 @@ struct InteractionWorkloads {
         case ordinary(ContinuousClock.Instant)
     }
 
-    private func dispatch(waves: Int, mixed: Bool, report: Bool) async throws {
+    private func dispatch(waves: Int, mixed: Bool, resourceMixed: Bool, report: Bool) async throws {
         let interactionsPerWave = 16
         let count = waves * interactionsPerWave
         let fixture = try DispatcherFixture(Array(repeating: try interactionReply(), count: count))
@@ -191,7 +194,13 @@ struct InteractionWorkloads {
             for index in 0..<interactionsPerWave {
                 if mixed {
                     frames.append(#"{"op":0,"s":\#(sequence),"t":"MESSAGE_CREATE","d":\#(Metrics.message)}"#)
-                    frames.append(dispatchEvent(sequence + 1))
+                    if resourceMixed {
+                        let resource = GuildResourceWorkloads.resourceEvents
+                        let (name, body) = resource[(wave * interactionsPerWave + index) % resource.count]
+                        frames.append(GuildResourceWorkloads.frame(sequence: sequence + 1, name, body))
+                    } else {
+                        frames.append(dispatchEvent(sequence + 1))
+                    }
                     sequence += 2
                 }
                 let isAuto = index.isMultiple(of: 4)
@@ -244,7 +253,7 @@ struct InteractionWorkloads {
         try #require(delivery.count == count && ordinary.count == (mixed ? count : 0))
         try #require(await fixture.wire.count == count)
         if report {
-            let name = mixed ? "interaction-mixed" : "interaction-dispatch"
+            let name = resourceMixed ? "interaction-guild-mixed" : (mixed ? "interaction-mixed" : "interaction-dispatch")
             Metrics.report("\(name)-handler-entry", count: count, since: begin, latencies: delivery)
             Metrics.report("\(name)-handler-fixture-ack", count: count, since: begin, latencies: http)
             if mixed { Metrics.report("\(name)-message-delivery", count: count, since: begin, latencies: ordinary) }

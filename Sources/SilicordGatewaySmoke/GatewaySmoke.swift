@@ -7,6 +7,20 @@ import SilicordSmokeSupport
 struct GatewaySmoke {
     static func main() async {
         let options = Array(CommandLine.arguments.dropFirst())
+        if options == ["--live", "--guild-resources"] {
+            do {
+                try await withShutdownSignals { try await GuildResourceSmoke.run() }
+            } catch let error as SmokeConfiguration.Error {
+                fail(error.message)
+            } catch let error as GuildResourceSmoke.Failure {
+                fail(error.message)
+            } catch let error as DiscordAPIError {
+                fail(error.description)
+            } catch {
+                fail("Guild resource verification did not complete.")
+            }
+            return
+        }
         if options == ["--live", "--interaction-management"] || options == ["--live", "--interactions"]
             || options == ["--live", "--interactions", "--context-only"] {
             do {
@@ -46,7 +60,7 @@ struct GatewaySmoke {
             return
         }
         guard CommandLine.arguments.dropFirst().elementsEqual(["--live"]) else {
-            fail("Usage from the repository root: swift run silicord-gateway-smoke --live [--round-trip | --interaction-management | --interactions [--context-only]]")
+            fail("Usage from the repository root: swift run silicord-gateway-smoke --live [--guild-resources | --round-trip | --interaction-management | --interactions [--context-only]]")
         }
 
         do {

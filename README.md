@@ -544,6 +544,21 @@ verified scope if a create response was lost. It checks for pin notices
 authored by the bot that reference this run's messages, and reports any
 unconfirmed cleanup. Forced process termination can interrupt cleanup.
 
+To verify guild resources, also set `DISCORD_APPLICATION_ID` for the dedicated
+bot in the ignored `.env`, then run:
+
+```sh
+swift run -c release silicord-gateway-smoke --live --guild-resources
+```
+
+This probe checks the configured bot, application, guild, and channel before
+writing. It checks guild and member reads, then uses only temporary channels,
+threads, a forum post, and a zero-permission role assigned only to the bot.
+It verifies matching typed Gateway events and confirms deletion by ID. Allow
+75 seconds for verification and another 30 seconds for cleanup. See
+[release verification](Docs/ReleaseVerification.md#v040-qualification-mission-028)
+for confirmed coverage and skipped checks.
+
 ## License
 
 [MIT](LICENSE)

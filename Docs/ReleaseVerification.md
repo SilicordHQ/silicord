@@ -492,3 +492,329 @@ both builds, both offline suites, and `Scripts/verify-release.sh` for the
 v0.3.0 release. The sanitizer, benchmark, and live evidence above comes
 from Mission 020. Live global registration, induced Discord rate limits or network
 failure, and a macOS 26.6 runtime were not tested.
+
+## v0.4.0 qualification (Mission 028)
+
+Candidate starts from Mission 027 at `1e05614b60aee4bf69f2614930b350328874a66d`.
+The published baseline is the annotated `v0.3.0` tag
+`ec495c2a6257d6942476b56ef7fd1794e42a4f03`, pointing to
+`ac74bcd4f06e9d5569d4e934052e25fabe6ef2d3`. Both were checked against origin.
+Runs used an AC-powered Apple M4 MacBook Air (Mac16,13, 4 performance and
+6 efficiency cores, 16 GB), arm64 macOS 26.7.5 (25G450), Xcode 27.3 (27C47),
+Swift 6.4.4, and the macOS 27.3 SDK. The declared deployment target is 26.6;
+no tests ran on a 26.6 runtime.
+
+### Integration and migration
+
+The review checked endpoint and response contracts against Discord's
+[Guild](https://docs.discord.com/developers/resources/guild),
+[Channel](https://docs.discord.com/developers/resources/channel),
+[Gateway events](https://docs.discord.com/developers/events/gateway-events),
+[Gateway lifecycle](https://docs.discord.com/developers/events/gateway),
+[permissions](https://docs.discord.com/developers/topics/permissions), and
+[rate limit](https://docs.discord.com/developers/topics/rate-limits) references.
+It traced guild and channel major keys through the existing limiter, percent
+encoding of audit reasons and query values, 200 versus 204 handling, queue
+and in-flight cancellation, exact permission strings and archive cursors,
+and partial and unavailable data. It also checked receive order and cursor
+advancement for malformed resource bodies, replay before RESUMED, local
+buffer loss reporting, and private interaction admission independent of
+the public event consumer.
+
+`DiscordChannel` keeps the existing lookup, numeric type, and shared fields.
+Update exhaustive `DiscordGatewayEvent.Payload` switches for the guild,
+channel, thread, role, and member lifecycle and thread sync and membership
+cases, or add a default branch. Code that handled these names under
+`.unknown` must move to the typed cases. Omitted nested guild IDs are not
+fabricated. Resume cannot recover dispatches dropped by the local buffer.
+The independent consumer exercises the new API and checks that switches
+missing the new cases do not compile. Swift's API digester reported 18 added
+payload cases and no removed or renamed declarations, changed signatures, or
+other source compatibility diagnostics. This is a SwiftPM source compatibility
+check, not a binary ABI guarantee.
+
+### Dedicated live verification
+
+Run from the repository root against only the configured test guild. Set
+`DISCORD_BOT_TOKEN`, `DISCORD_APPLICATION_ID`, `DISCORD_TEST_GUILD_ID`, and
+`DISCORD_TEST_CHANNEL_ID` in the ignored `.env`. Do not run another client
+for the test bot concurrently.
+
+```sh
+swift run -c release silicord-gateway-smoke --live --guild-resources
+```
+
+The probe checks REST bot, application, guild and channel scope, then compares
+those identities with Gateway READY before writing. It requests only the
+standard Guilds and Guild Messages intents. Verification has a 75-second
+deadline and cleanup a separate 30-second deadline. The ledger records each
+create attempt before sending and records its exact ID after verifying the
+response. An ambiguous create is recovered only by an exact, unique match
+within its resource scope. Neither an empty discovery result nor a generic
+404 confirms absence. Deletion is confirmed by the exact Discord unknown
+channel or unknown role code. Forced termination can interrupt cleanup;
+reconcile any resource markers reported as unconfirmed before retrying.
+
+Verified on 2026-12-29 using warning-as-error debug builds of the smoke tool:
+
+| Area | Verified live |
+| --- | --- |
+| Scope and reads | REST and Gateway identities, full guild with counts, bot guild list, guild preview, channel and role lists, bot member fetch, member list and search, widget settings |
+| Channels | Temporary category and two text channels, get by ID, edit topic, swap order within the temporary category, delete and confirm absence |
+| Roles and members | Create a zero-permission role, fetch, rename, assign only to the bot, read back assignment, remove, read back removal, delete and confirm absence |
+| Threads | Create a standalone public thread, discover it in active threads, rename, join, fetch bot membership, leave, confirm membership absence, archive, list archive and reuse the exact before cursor, delete and confirm absence |
+| Forum | Create a temporary forum, post a plain-text starter, verify nested message and typed message event, delete post thread and forum, confirm absence |
+| Gateway | READY plus 24 identity-scoped matches in one uninterrupted session: GUILD_CREATE, role create/update/delete, bot member updates on role assignment/removal, channel create/update/delete, thread create/update/delete and bot thread membership changes, and forum MESSAGE_CREATE |
+
+The read-only REST smoke also passed. The first guild probe stopped before
+any writes when the disabled widget PNG returned HTTP 404 / code 10004. The
+next run covered roles, channels and public threads but skipped forum based
+on older Community guidance. Discord's
+[server cleanup report](https://discord.com/blog/introducing-the-community-server-cleanup-report-for-august-2025)
+and the final live run confirmed that this guild could create a forum without
+enabling Community. Both write runs confirmed removal of every owned resource:
+one role, three channels and one thread in the first write run; one role, four
+channels and two threads in the final run. Deleting the forum thread removed
+its starter message with the thread. No existing resource was edited.
+
+Skipped live: public widget JSON and PNG (disabled), vanity URL usage (feature
+absent), welcome screen and onboarding (non-Community guild). No permission
+denial occurred in the successful final run. Private thread archives,
+message-backed thread creation, membership changes involving other users,
+`THREAD_LIST_SYNC`, `THREAD_MEMBER_UPDATE`, guild update or removal,
+induced rate limits, forced reconnects, and interactive commands were not
+exercised live in this mission. Typed post creation does not support media
+uploads. Applicable contracts remain covered by fixtures. No permanent setting, intent,
+credential, or privilege was changed.
+
+### Reproduction
+
+From the candidate root, use the debug/release commands and release script
+at the top of this file. Run builds, sanitizers, and measurements separately.
+On a restricted runner that rejects nested SwiftPM sandboxing, use an approved
+normal shell with SwiftPM sandboxing still enabled.
+
+```sh
+for item in asan:address tsan:thread; do
+    name=${item%:*}
+    sanitizer=${item#*:}
+    swift test --build-system native --scratch-path ".build/m028-$name" \
+        --sanitize "$sanitizer" -Xswiftc -warnings-as-errors
+    for entry in resources:ReleaseWorkloads resources-mixed:ReleaseWorkloads \
+        interaction-resources:InteractionWorkloads guild-resource-buffer:GuildResourceWorkloads; do
+        workload=${entry%:*}
+        suite=${entry#*:}
+        SILICORD_WORKLOAD=$workload swift test --build-system native --scratch-path ".build/m028-$name" \
+            --sanitize "$sanitizer" -Xswiftc -warnings-as-errors --skip-build --filter "$suite"
+    done
+done
+
+filter='GatewayGuildResourceEventTests|GatewayThreadEventTests|GatewayInteractionIngressTests|GatewayRecoveryTests|DiscordGatewayConnectionTests|DiscordRESTClientTests|DiscordChannelOperationTests|DiscordGuildMemberRoleTests|RESTRateLimiterTests|RESTRateLimiterHardeningTests|InteractionDispatcherTests|InteractionResponseLifecycleTests|InteractionResponseDeadlineTests'
+for cfg in debug release; do
+    for pass in $(seq 1 20); do
+        swift test -c "$cfg" --skip-build --filter "$filter" || exit
+    done
+done
+```
+
+For the comparison, extract the **tag**, not its parent branch or an old
+measurement. Add only the shared fixture workload adapters below to the
+control's tests. The control library sources and manifest remain unmodified.
+
+```sh
+mkdir -p .build
+control=$(mktemp -d .build/m028-control.XXXXXX)
+git archive v0.3.0 | tar -xf - -C "$control"
+swift test --package-path "$control" -c release -Xswiftc -warnings-as-errors
+for file in GuildResourceWorkloads.swift InteractionWorkloads.swift; do
+    cp "Tests/SilicordTests/Verification/$file" "$control/Tests/SilicordTests/Verification/"
+done
+swift test --package-path "$control" -c release -Xswiftc -warnings-as-errors
+swift test -c release -Xswiftc -warnings-as-errors
+
+sdk=$(xcrun --sdk macosx --show-sdk-path)
+control_bin=$(swift build --package-path "$control" -c release --show-bin-path)
+candidate_bin=$(swift build -c release --show-bin-path)
+xcrun swift-api-digester -dump-sdk -module Silicord -I "$control_bin" \
+    -sdk "$sdk" -target arm64-apple-macosx26.6 -o "$control/v030-api.json"
+xcrun swift-api-digester -diagnose-sdk -module Silicord -I "$candidate_bin" \
+    -sdk "$sdk" -target arm64-apple-macosx26.6 -baseline-path "$control/v030-api.json"
+
+sample() {
+    SILICORD_WORKLOAD=$3 SILICORD_RESOURCE_CONTROL=$2 \
+        swift test --package-path "$1" -c release --skip-build --filter "$4"
+}
+for entry in snowflake rest-decode rest-scheduler gateway gateway-update gateway-reactions \
+    resources resources-mixed idle; do
+    sample "$control" 1 "$entry" ReleaseWorkloads
+    sample . 0 "$entry" ReleaseWorkloads
+    sample . 0 "$entry" ReleaseWorkloads
+    sample "$control" 1 "$entry" ReleaseWorkloads
+done
+```
+
+Repeat the same control/candidate/candidate/control order for
+`interaction-decode`, `interaction-encode`, `interaction-route`,
+`interaction-ack`, `interaction-dispatch`, `interaction-mixed`,
+`interaction-guild-mixed`, and `interaction-resources` using
+`InteractionWorkloads`, and for `guild-resource-decode` and
+`guild-resource-buffer` using `GuildResourceWorkloads`. Run `gateway-soak`
+(`ReleaseWorkloads`) and `interaction-idle` (`InteractionWorkloads`) once
+per side; each process supplies multiple checkpoints or windows. Run
+`guild-rest-snapshot` (`GuildSnapshotWorkload`) twice on the candidate only;
+v0.3.0 has no typed REST guild snapshot. Record median and range across
+measured trials, not just the best run. No workloads connect to Discord.
+
+### Comparative performance
+
+Measurements ran sequentially on AC power, with no overlapping builds or
+sanitizers. Throughput rows report the median and min–max across ten timed
+trials per side (five after warm-up in each of two processes). The paired
+control uses the same Swift release configuration and inputs. Latency
+percentiles for batch decoders are percentiles of per-operation batch averages,
+not individual network latencies. The fixtures and synthetic clocks do not
+measure live Discord throughput or latency.
+
+| Shared workload | v0.3.0 ops/s, median (range) | v0.4.0 ops/s, median (range) | Median change |
+| --- | ---: | ---: | ---: |
+| Snowflake parse | 27.81M (27.27–28.70M) | 27.75M (26.73–28.25M) | −0.2% |
+| Snowflake JSON encode | 2.65M (2.33–2.70M) | 2.69M (2.62–2.75M) | +1.4% |
+| REST message decode, 310 B | 197.6k (188.7–200.5k) | 196.2k (183.5–197.8k) | −0.7% |
+| REST scheduler | 136.0k (134.5–140.0k) | 135.4k (133.5–137.3k) | −0.4% |
+| Gateway message dispatch and delivery | 79.8k (78.1–80.5k) | 79.4k (78.4–80.4k) | −0.5% |
+| Gateway message update decode | 29.23k (28.84–29.47k) | 29.22k (28.70–29.64k) | <0.1% |
+| Gateway reaction decode | 174.1k (172.9–175.4k) | 169.2k (162.2–173.7k) | −2.8% |
+| Interaction envelope decode | 55.03k (53.03–55.68k) | 54.67k (51.93–55.65k) | −0.6% |
+| Command validation and encoding | 34.91k (34.21–35.38k) | 35.06k (34.30–35.37k) | +0.4% |
+| Prepared interaction routing | 2.50M (2.35–2.56M) | 2.42M (2.26–2.51M) | −3.2% |
+| Interaction fixture acknowledgment | 36.72k (34.36–38.01k) | 36.24k (34.55–38.21k) | −1.3% |
+| Interaction-only dispatch to handler | 30.45k (29.53–32.92k) | 30.34k (29.42–34.16k) | −0.4% |
+| Interaction dispatch mixed with messages and unknown events | 16.77k (16.47–17.95k) | 16.65k (16.19–18.06k) | −0.7% |
+
+REST scheduler p95 was 439 µs (431–448) on the control and 441 µs
+(435–447) on the candidate. Ordinary Gateway message delivery p95 was
+1.527 ms (1.514–1.562) and 1.535 ms (1.515–1.555), respectively. The small
+reaction and prepared-routing differences are reported rather than treated
+as improvements or material regressions.
+
+The large Gateway fixture describes a 24,000-member guild with 1,500 supplied
+member profiles, 120 text channels with overwrites, 80 roles, and 32 threads.
+The REST fixture contains the 80-role guild snapshot, not a Gateway member
+roster. Old Gateway resource dispatches were `.unknown`; for payloads larger
+than 64 KiB the old path does not retain the raw body. These measurements expose
+the added work of typed decoding rather than compare equivalent output.
+
+| New decode workload | Envelope or body | v0.3.0 ops/s, median (range) | v0.4.0 ops/s, median (range) |
+| --- | ---: | ---: | ---: |
+| CHANNEL_UPDATE | 447 B | 386.7k (376.1–396.0k) | 108.9k (100.5–111.4k) |
+| GUILD_MEMBER_UPDATE | 405 B | 413.0k (403.9–427.8k) | 113.7k (110.9–114.6k) |
+| GUILD_ROLE_UPDATE | 308 B | 452.0k (438.1–459.7k) | 162.4k (157.4–164.0k) |
+| THREAD_UPDATE | 456 B | 428.9k (425.8–431.9k) | 102.2k (90.8–103.0k) |
+| THREAD_MEMBERS_UPDATE | 171 B | 545.3k (503.9–554.4k) | 265.6k (257.1–274.2k) |
+| GUILD_CREATE | 628,013 B | 886 (875–905) | 108 (101–109) |
+| REST guild snapshot | 18,596 B | Not available | 3,862 (3,833–3,957) |
+
+Candidate batch p95 was 3.85–9.98 µs across the five small resource workload
+medians; the slowest trial's thread update p95 was 14.49 µs. Large Gateway
+snapshot p95 was 9.26 ms (9.18–12.03); REST guild snapshot p95 was 267 µs
+(257–276). The REST fixture validated the role count and a permission value
+larger than UInt64.
+
+The mixed resource/interaction workload injects bursts of 16 interactions,
+16 message creates, and 16 representative resource dispatches. Handler-entry
+throughput was 16.60k/s (16.25–18.12k) on the control and 14.47k/s
+(14.27–14.74k) on the candidate, a 12.8% decrease. Handler entry p95 moved from
+0.922 ms (0.837–0.940) to 1.062 ms (1.048–1.079), while p95 from handler
+entry to fixture callback stayed close: 31.6 µs (29.3–32.8) versus
+31.9 µs (31.5–33.7).
+CPU per 3,072 frames rose from 110.0 ms (101.5–113.8) to 119.7 ms (118.3–122.5).
+The isolated resource decoders add several microseconds per frame, consistent
+with the extra time across a 16-resource burst. The ordinary mixed workload did
+not show a similar shift, and all fixture interactions reached their handlers
+and completed callbacks. These data do not warrant changes to ordering,
+admission, worker counts, or deadlines. This mixed fixture does not inject
+multi-hundred-KiB guild snapshots alongside interactions.
+
+### Buffering, idle and lifecycle
+
+The inline layout stayed at 216 bytes per event and 176 bytes per payload
+(54 KiB for 256 inline event slots, excluding stream overhead and referenced
+storage). In the blocked-consumer resource fixture, each side published 385
+dispatches including READY, retained the newest 256, and reported 129 drops
+without losing shutdown or timer cleanup. Eight of the buffered dispatches
+were large snapshots; the control retained their event headers, not their
+bodies. Fixture input was limited to 16 pending frames per wave.
+
+| Resource observation | v0.3.0 | v0.4.0 |
+| --- | ---: | ---: |
+| Resource burst RSS before / full / drained (MiB) | 38.27–38.33 / 44.48–44.52 / 44.48–44.52 | 39.16 / 52.06–52.16 / 52.09–52.17 |
+| Resource burst wall time including fixture pacing | 49–50 ms | 149–155 ms |
+| 240 legacy lifecycles, duration / final RSS | 1.19–1.21 s / 69.17–69.30 MiB | 1.22 s / 70.23–74.45 MiB |
+| 240 mixed-message lifecycles, duration / final RSS | 3.96–4.03 s / 51.55–51.72 MiB | 3.95–4.00 s / 52.34–52.58 MiB |
+| Interaction stress, 24 cycles, duration / final RSS | 80–81 ms / 40.95–40.98 MiB | 81 ms / 41.97–42.05 MiB |
+
+The candidate's buffered run used roughly 6.7–6.8 MiB more incremental RSS
+than the old path, expected now that large snapshots retain typed objects.
+The 256-event bound is a count limit, not a byte budget. Input frames also have
+a separate 16 MiB limit. RSS includes allocator and process overhead; draining
+need not immediately return pages to the OS. Both lifecycle workloads validated
+246,000 dispatches, 184,560 intentional drops, zero pending socket or timer
+work after shutdown, and release of weak references. The legacy run's higher
+candidate RSS varied between processes and flattened late in each run.
+Interaction resource stress held the default 32/8/8 queues at capacity,
+verified heartbeat progress and rejection of excess work, and recovered
+capacity after cleanup. These checks do not establish leak freedom.
+
+The 30-second soak delivered 5.98M control and 5.86M candidate fixture events,
+about 197.6–200.3k and 193.9–196.4k per second across the six five-second
+windows. Both checked ordered delivery and heartbeats. RSS was 39.00–39.25 MiB
+and 40.00–40.25 MiB, respectively. Two quiescent ordinary Gateway windows per
+side measured 0.63–0.80 ms CPU over 10.46–10.58 s (37.88–37.94 MiB RSS) on
+the control, and 0.64–0.72 ms CPU over 10.17–10.48 s (38.67–38.88 MiB RSS) on
+the candidate. In both cases this was under 0.008% of one core; no fixture
+heartbeat was due.
+
+With the interaction session open, three quiescent windows per side used
+0.39–0.86 ms CPU over 10.05–10.53 s (38.20–38.42 MiB RSS) on the control and
+0.43–0.68 ms over 10.21–10.56 s (39.08–39.45 MiB RSS) on the candidate.
+No fixture heartbeat or HTTP callback was due.
+
+### Offline outcomes and readiness
+
+Debug and release builds and full suites passed with Swift warnings as errors.
+Each full suite, including separate ASan and TSan runs, reported 281 test entries
+in 33 suites: 277 correctness tests ran and four opt-in workload entries were
+skipped in the default suite. The focused Gateway resource, recovery, REST
+cancellation and interaction admission filter passed 20 times in debug and
+20 times in release, with 139 tests in 13 suites per run.
+
+Each sanitizer test runner linked its corresponding Clang runtime. Both
+full suites and all eight separately selected sanitizer workloads passed
+with no reported sanitizer findings. SwiftPM warned that its native backend
+flag is deprecated; there were no project warnings.
+
+| Sanitized workload | ASan suite wall time | TSan suite wall time |
+| --- | ---: | ---: |
+| Legacy resource lifecycle | 4.013 s | 9.460 s |
+| Mixed resource lifecycle | 11.870 s | 20.199 s |
+| Interaction resource stress | 0.232 s | 0.534 s |
+| Typed resource buffer | 0.353 s | 0.645 s |
+
+`Scripts/verify-release.sh` passed the standalone consumer, scope and switch
+migration checks, dependency check, arm64 and deployment-target checks,
+Intel and older macOS rejection, command-line guards, credential exclusion,
+and DocC conversion with warnings as errors.
+
+No production defect requiring a release change was reproduced. The widget
+and forum findings changed the live probe, not the library. Ordinary shared
+workloads showed no material regression. The measured cost of typed resource
+delivery under mixed load and when buffering large snapshots is documented
+above; neither test exposed missed callbacks, excess buffer slots, or failed
+cleanup. The offline and scoped live checks qualify v0.4.0 for publication.
+No release was created or published during this mission.
+
+Local logs, raw benchmark results, and sanitizer scratch builds are retained
+under `.build/mission-028`. The disposable control extraction, one-off scripts,
+and fresh consumer and symbol-graph build products were removed. The main
+incremental build cache and the consumer, symbol graph, and DocC evidence
+were preserved.
