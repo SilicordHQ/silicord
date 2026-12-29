@@ -83,11 +83,31 @@ public struct DiscordMessageEdit: Encodable, Sendable {
     }
 }
 
-struct DiscordMentionPolicy: Encodable {
+struct DiscordMentionPolicy: Encodable, Sendable {
     let parse: [DiscordMentionType]
 
     init(_ categories: Set<DiscordMentionType>) {
         parse = categories.sorted { $0.rawValue < $1.rawValue }
+    }
+}
+
+struct CreateMessagePayload: Encodable, Sendable {
+    let content: String
+    private let allowedMentions: DiscordMentionPolicy
+
+    init(content: String, allowedMentions: Set<DiscordMentionType>) {
+        self.content = content
+        self.allowedMentions = DiscordMentionPolicy(allowedMentions)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case content
+        case allowedMentions = "allowed_mentions"
+    }
+
+    func validate() throws {
+        guard !content.isEmpty else { throw DiscordMessageContentError.empty }
+        guard content.unicodeScalars.dropFirst(2_000).isEmpty else { throw DiscordMessageContentError.tooLong }
     }
 }
 

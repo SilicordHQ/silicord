@@ -43,6 +43,8 @@ struct Consumer {
              .threadCreate, .threadUpdate, .threadDelete, .guildRoleCreate, .guildRoleUpdate, .guildRoleDelete,
              .guildMemberAdd, .guildMemberUpdate, .guildMemberRemove:
             return "guild resource"
+        case .threadListSync, .threadMemberUpdate, .threadMembersUpdate:
+            return "thread membership"
         case .ready, .resumed, .messageCreate, .messageUpdate, .messageDelete, .messageDeleteBulk,
              .messageReactionAdd, .messageReactionRemove, .messageReactionRemoveAll, .messageReactionRemoveEmoji,
              .channelPinsUpdate, .guildEmojisUpdate, .unknown, .malformed:
@@ -70,6 +72,35 @@ struct Consumer {
             #"{"id":"44","guild_id":"42","parent_id":"43","type":999}"#.utf8
         ))
         precondition(thread.kind.rawValue == 999 && thread.parentID == ChannelID(rawValue: 43))
+    }
+
+    static func verifyThreads(_ rest: DiscordRESTClient) throws {
+        let decoder = JSONDecoder()
+        let sync = try decoder.decode(DiscordGatewayThreadListSync.self, from: Data(
+            #"{"guild_id":"42","channel_ids":[],"threads":[],"members":[]}"#.utf8
+        ))
+        precondition(sync.channelIDs == [] && classify(.threadListSync(sync)) == "thread membership")
+        let page = try decoder.decode(DiscordArchivedThreadPage.self, from: Data(
+            #"{"threads":[{"id":"44","type":11,"thread_metadata":{"archive_timestamp":"2026-12-19T12:13:14.123456789+01:00"}}],"members":[],"has_more":true}"#.utf8
+        ))
+        guard case .thread(let details)? = page.threads.last?.details else {
+            preconditionFailure("Expected an archived thread")
+        }
+        precondition(page.hasMore && details.metadata?.archiveCursor?.timestamp == "2026-12-19T12:13:14.123456789+01:00")
+        let create = DiscordForumPostCreate(thread: .init(name: "Fixture"), content: "@everyone")
+        let encoded = try JSONEncoder().encode(create)
+        let body = try JSONSerialization.jsonObject(with: encoded) as? [String: Any]
+        let message = body?["message"] as? [String: Any]
+        precondition(message?["allowed_mentions"] as? [String: [String]] == ["parse": []])
+
+        // Check public endpoint signatures without performing an HTTP request.
+        let _: (ChannelID, DiscordForumPostCreate, DiscordChannelType?, String?) async throws -> DiscordForumPost =
+            rest.createForumPost
+        let _: (ChannelID, DiscordThreadArchiveCursor?, Int?) async throws -> DiscordArchivedThreadPage =
+            rest.publicArchivedThreads
+        let _: (ChannelID, ChannelID?, Int?) async throws -> DiscordArchivedThreadPage =
+            rest.joinedPrivateArchivedThreads
+        let _: (ChannelID, Bool, UserID?, Int?) async throws -> [DiscordThreadMember] = rest.threadMembers
     }
 
     // Previously INTERACTION_CREATE required decoding an .unknown body.
@@ -172,6 +203,7 @@ struct Consumer {
         } catch DiscordGatewayError.alreadyUsed {}
         try await verifyCommands(client)
         try verifyGatewayResources()
+        try verifyThreads(rest)
         precondition(classify(.unknown(nil)) == "other")
         print("Public Silicord API checks passed.")
     }
@@ -196,6 +228,16 @@ if swift build --package-path "$consumer" -c release -Xswiftc -warnings-as-error
 fi
 grep -F 'switch must be exhaustive' "$run/old-switch.log"
 grep -F '.guildCreate' "$run/old-switch.log"
+sed '/case \.threadListSync, \.threadMemberUpdate, \.threadMembersUpdate:/,/return "thread membership"/d' \
+    "$run/typed-consumer.swift" > "$consumer_source"
+if swift build --package-path "$consumer" -c release -Xswiftc -warnings-as-errors > "$run/old-thread-switch.log" 2>&1; then
+    echo "Expected the pre-Mission 027 exhaustive Gateway switch to fail without the thread membership cases" >&2
+    exit 1
+fi
+grep -F 'switch must be exhaustive' "$run/old-thread-switch.log"
+for dispatch in threadListSync threadMemberUpdate threadMembersUpdate; do
+    grep -F ".$dispatch" "$run/old-thread-switch.log"
+done
 mv "$run/typed-consumer.swift" "$consumer_source"
 
 sed 's/"26.6"/"26.5"/' "$consumer/Package.swift" > "$run/older-package.swift"

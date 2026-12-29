@@ -90,6 +90,8 @@ public struct DiscordThreadMetadata: Decodable, Equatable, Sendable {
     /// Inactivity timeout in minutes.
     public let autoArchiveDuration: Int?
     public var archiveTimestamp: Date? { archiveTime?.value }
+    /// The exact timestamp to use when paging through public or private archives.
+    public var archiveCursor: DiscordThreadArchiveCursor? { archiveTime.map(DiscordThreadArchiveCursor.init) }
     public let locked: Bool?
     /// Whether non-moderators can invite other users to a private thread.
     public let invitable: Bool?
@@ -106,12 +108,17 @@ public struct DiscordThreadMetadata: Decodable, Equatable, Sendable {
     }
 }
 
-/// The thread membership included in a channel response.
+/// A thread membership from a channel, thread listing, member endpoint, or Gateway dispatch.
 public struct DiscordThreadMember: Decodable, Equatable, Sendable {
+    /// The thread ID, omitted in some embedded memberships.
     public let threadID: ChannelID?
+    /// The user ID, omitted in some embedded memberships.
     public let userID: UserID?
     public var joinTimestamp: Date { joinTime.value }
+    /// Membership flags, including bits Silicord does not recognize.
     public let flags: UInt64
+    /// The guild profile, when expanded or supplied by the Gateway. Fields can be partial.
+    public let member: DiscordPartialGuildMember?
 
     private let joinTime: DiscordTimestamp
 
@@ -119,6 +126,6 @@ public struct DiscordThreadMember: Decodable, Equatable, Sendable {
         case threadID = "id"
         case userID = "user_id"
         case joinTime = "join_timestamp"
-        case flags
+        case flags, member
     }
 }

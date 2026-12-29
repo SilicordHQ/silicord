@@ -10,7 +10,7 @@ swift test -c release -Xswiftc -warnings-as-errors
 Scripts/verify-release.sh
 ```
 
-The script checks a separate local SwiftPM consumer using only the public library product, the macOS 26.6 deployment floor, the Intel compile-time rejection, documentation generation with warnings as errors, an exhaustive consumer switch with and without the typed interaction case, and offline startup guards for all four executables. The DocC archive and verification logs are under the run directory it prints.
+The script checks a separate local SwiftPM consumer using only the public library product, the macOS 26.6 deployment floor, the Intel compile-time rejection, documentation generation with warnings as errors, exhaustive Gateway switch migration for guild resource and thread membership events, and offline startup guards for all four executables. The DocC archive and verification logs are under the run directory it prints.
 
 Run the sanitizers separately. They use separate scratch directories and do not affect release measurements.
 

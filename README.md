@@ -172,9 +172,48 @@ to remove it. These writes support an audit-log reason. Discord checks
 permissions and channel eligibility.
 
 `deleteChannel` permanently deletes a guild channel or thread, or closes a
-direct message. Deleting a category detaches its children. Thread creation,
-forum posts, active and archived thread lists, and thread membership operations
-are not included.
+direct message. Deleting a category detaches its children.
+
+### Threads
+
+Use `startThread(from:in:with:)` to start a thread from a guild text or
+announcement message. Use `startThread(in:kind:with:)` for a standalone public
+or private thread in a guild text channel, or an announcement thread in an
+announcement channel. Private threads can specify whether non-moderators may
+invite others. Both calls take `DiscordThreadCreate` and support audit reasons.
+
+```swift
+let post = try await rest.createForumPost(
+    in: forumChannelID,
+    with: .init(thread: .init(name: "Release notes"), content: "What's new"),
+    parentType: .guildForum
+)
+print(post.channel.id, post.message.id)
+```
+
+`createForumPost` also works with media channels. It takes optional applied
+tags and an audit reason. Discord checks permissions, channel eligibility, and
+whether a tag is required. The initial message is plain text with mention
+parsing disabled by default. The typed request does not include attachments,
+multipart uploads, stickers, embeds, or components. It cannot create posts
+that require an upload.
+
+`activeGuildThreads` lists the guild's visible active threads. Use
+`publicArchivedThreads`, `privateArchivedThreads`, or
+`joinedPrivateArchivedThreads` for archive pages. Match the bot's memberships
+to threads by `threadID`, not array position: a thread may have no membership.
+If `hasMore` is true, use the last thread's `metadata?.archiveCursor` for the
+public or private archive, or its channel ID for the joined private archive.
+Keep the timestamp cursor rather than recreating it from a `Date`.
+
+Use `joinThread` and `leaveThread` for the bot, and `addThreadMember` and
+`removeThreadMember` for other users. Discord enforces thread visibility,
+permissions, and private invitation rules. `threadMember` and
+`threadMembers` accept `withMember: true` to include guild profiles. On v10,
+the same option enables pagination for `threadMembers`; use the highest
+returned user ID as `after`. Listing other members is gated by the
+application's privileged Guild Members intent, independently of Gateway Identify.
+See Discord's [thread endpoints](https://docs.discord.com/developers/resources/channel#start-thread-from-message).
 
 ### Application commands
 
@@ -262,6 +301,14 @@ fields may be absent, including a channel's guild ID. `.threadCreate` also
 exposes `newlyCreated` when supplied and can arrive when the bot joins an
 existing thread. `.threadDelete` supplies only the thread, guild, and parent
 IDs and the channel type.
+
+`.threadListSync` includes active visible threads and the bot's memberships.
+Omitted `channelIDs` means the whole guild was synced; an empty list does not.
+`.threadMemberUpdate` describes the bot's own membership.
+`.threadMembersUpdate` carries additions and removals, preserving omitted
+and empty lists. With the Guilds intent, Discord delivers updates affecting
+the bot in visible threads. To receive other users' membership changes, also
+request the privileged Guild Members intent.
 
 These dispatches replace `.unknown` in v0.4.0. Update exhaustive payload
 switches or add a `default`. The public stream still keeps only the newest 256

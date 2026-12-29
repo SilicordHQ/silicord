@@ -47,14 +47,9 @@ extension DiscordRESTClient {
     public func createMessage(
         _ content: String, in channel: ChannelID, allowedMentions: Set<DiscordMentionType> = []
     ) async throws -> DiscordMessage {
-        guard !content.isEmpty else { throw DiscordMessageContentError.empty }
-        guard content.unicodeScalars.dropFirst(2_000).isEmpty else { throw DiscordMessageContentError.tooLong }
-
+        let payload = CreateMessagePayload(content: content, allowedMentions: allowedMentions)
+        try payload.validate()
         let route = try DiscordRoute(messagesPath(channel))
-        let payload = CreateMessagePayload(
-            content: content,
-            allowedMentions: DiscordMentionPolicy(allowedMentions)
-        )
         return try await decode(DiscordMessage.self, method: .post, from: route, body: .json(payload))
     }
 
@@ -134,15 +129,5 @@ extension DiscordRESTClient {
 
     func messagesPath(_ id: ChannelID) -> [DiscordRoute.Segment] {
         channelPath(id) + [.literal("messages")]
-    }
-}
-
-private struct CreateMessagePayload: Encodable {
-    let content: String
-    let allowedMentions: DiscordMentionPolicy
-
-    enum CodingKeys: String, CodingKey {
-        case content
-        case allowedMentions = "allowed_mentions"
     }
 }

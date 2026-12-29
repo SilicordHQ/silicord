@@ -88,6 +88,19 @@ adds the optional creation flag, and the channel can include the bot's
 membership if it was added to a private thread. ``DiscordGatewayThreadDelete``
 is a separate four-field payload rather than a channel object.
 
+``DiscordGatewayThreadListSync`` reports active threads the bot can see.
+Missing `channelIDs` means a guild-wide sync. A supplied list can include
+parents with no active threads. Match the bot's memberships to the threads
+by ID rather than array position.
+``DiscordGatewayThreadMemberUpdate`` describes the bot's own membership.
+``DiscordGatewayThreadMembersUpdate`` contains an approximate member count
+and separate addition and removal lists; nil is distinct from an empty list.
+Added members can include partial guild profiles and a nullable presence
+object. These dispatches use the Guilds intent and are limited by thread
+visibility. Updates about other users joining or leaving require the privileged
+Guild Members intent. With Guilds alone, membership changes are delivered when
+the bot is added or removed.
+
 ``DiscordGatewayGuildRole`` wraps the shared role object for create and update.
 Role delete supplies only the guild and role IDs. Member add carries the
 guild ID and a ``DiscordGuildMember``, and can be sent for an existing member.
@@ -266,9 +279,61 @@ permissions and feature eligibility.
 
 See Discord's [Channel Resource](https://docs.discord.com/developers/resources/channel)
 and [guild channel operations](https://docs.discord.com/developers/resources/guild#get-guild-channels).
-Group-DM management is not part of the bot client. Thread creation, forum post
-creation, active and archived thread listings, and membership operations are
-outside this channel API.
+Group-DM management is not part of the bot client.
+
+### Managing threads
+
+Use ``DiscordThreadCreate`` with `startThread(from:in:with:parentType:auditLogReason:)`
+to start a public or announcement thread from a message. Discord reuses the
+message ID as the thread ID. Without a source message, use
+`startThread(in:kind:with:parentType:auditLogReason:)`. The
+``DiscordStandaloneThreadKind`` selects public or private threads in a guild
+text channel, or announcement threads in an announcement channel. Only private
+threads can set `invitable`. Discord checks Create Public Threads or Create
+Private Threads as appropriate. When you already know the parent channel kind,
+pass it for local validation without another request.
+
+Use ``DiscordForumPostCreate`` with `createForumPost` for forum and media
+channels. Pass up to five tags; Discord checks if the tags are usable or
+required. The result is a ``DiscordForumPost`` containing the thread channel
+and the first message. This operation requires Send Messages on the parent,
+not Create Public Threads. The JSON request only supports plain text, with
+mention parsing disabled unless opted in. It does not send attachments,
+multipart uploads, stickers, explicit embeds, or components, so it cannot
+create posts that require an upload. All three creation operations support
+audit reasons. An error or cancellation after sending does not prove
+Discord did not create the thread.
+
+`activeGuildThreads` returns a non-paginated ``DiscordActiveThreadList``
+of the visible active threads. The three archive endpoints return a
+``DiscordArchivedThreadPage``, with a `hasMore` flag and optional page
+limits of 2...100. For public and private archives, take the last thread's
+``DiscordThreadMetadata/archiveCursor`` as the next `before` value when
+`hasMore` is true. ``DiscordThreadArchiveCursor`` retains the original
+timestamp text, including fractional precision and offset. Joined private
+archives are sorted by thread ID instead; continue with the last channel ID.
+All three archive endpoints require Read Message History. Listing private
+archives beyond the bot's joined threads also requires Manage Threads. Match
+the bot's membership entries to threads by `threadID`, not array position.
+The arrays are independent and a thread may have no membership entry.
+
+`joinThread` and `leaveThread` change the bot's own membership.
+`addThreadMember` requires the ability to send messages in the thread and
+respects its invitation rules. `removeThreadMember` requires Manage Threads
+or that the bot created the private thread. Use an active thread for these
+writes. Only creation, not membership changes, accepts audit reasons.
+
+`threadMember` fetches one membership by user ID; Discord returns a 404 if
+the user is not a member. `threadMembers` returns a list. Both can request a
+guild profile on each ``DiscordThreadMember`` using `withMember: true`.
+In v10, listing is paginated only with that option enabled; use a limit of
+1...100 (default 100) and pass the highest user ID from the previous page
+as `after`. Discord gates member listing by the application's privileged
+Guild Members intent, regardless of Gateway Identify. Neither REST listings
+nor Gateway dispatches mutate a Silicord cache or trigger member hydration.
+
+See Discord's [thread permissions and visibility](https://docs.discord.com/developers/topics/threads#permissions)
+and [v10 HTTP API specification](https://github.com/discord/discord-api-spec/blob/main/specs/openapi.json).
 
 ### Managing application commands
 
@@ -569,6 +634,14 @@ and [Discord's rate limit reference](https://docs.discord.com/developers/topics/
 - ``DiscordThreadChannel``
 - ``DiscordThreadMetadata``
 - ``DiscordThreadMember``
+- ``DiscordThreadCreate``
+- ``DiscordStandaloneThreadKind``
+- ``DiscordForumPostCreate``
+- ``DiscordForumPost``
+- ``DiscordActiveThreadList``
+- ``DiscordArchivedThreadPage``
+- ``DiscordThreadArchiveCursor``
+- ``DiscordThreadRequestError``
 - ``DiscordDirectMessageChannel``
 - ``DiscordGuildChannelCreate``
 - ``DiscordGuildChannelEdit``

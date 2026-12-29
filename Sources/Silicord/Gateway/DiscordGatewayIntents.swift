@@ -9,9 +9,11 @@ public struct DiscordGatewayIntents: OptionSet, Sendable {
     /// Creates a set without discarding unknown bits.
     public init(rawValue: UInt64) { self.rawValue = rawValue }
 
-    /// Guild, role, channel, and thread lifecycle events, and guild channel pin updates.
+    /// Guild, role, channel, and thread lifecycle events, thread sync and bot
+    /// membership updates, and guild channel pin updates.
     public static let guilds = Self(rawValue: 1 << 0)
-    /// Guild member events. Privileged. The bot's own member updates arrive even without this intent.
+    /// Guild member events and thread membership changes for other users.
+    /// Privileged. The bot's own membership updates do not require this intent.
     public static let guildMembers = Self(rawValue: 1 << 1)
     /// Guild ban and audit log entry events.
     public static let guildModeration = Self(rawValue: 1 << 2)

@@ -152,6 +152,12 @@ enum GatewayPayload: DecodableWithConfiguration, Sendable {
                 payload = fields.decodeBody(DiscordGatewayEvent.Payload.threadUpdate)
             case "THREAD_DELETE":
                 payload = fields.decodeBody(DiscordGatewayEvent.Payload.threadDelete)
+            case "THREAD_LIST_SYNC":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.threadListSync)
+            case "THREAD_MEMBER_UPDATE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.threadMemberUpdate)
+            case "THREAD_MEMBERS_UPDATE":
+                payload = fields.decodeBody(DiscordGatewayEvent.Payload.threadMembersUpdate)
             case "GUILD_ROLE_CREATE":
                 payload = fields.decodeBody(DiscordGatewayEvent.Payload.guildRoleCreate)
             case "GUILD_ROLE_UPDATE":

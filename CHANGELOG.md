@@ -6,10 +6,13 @@
 - Read guild previews, widget settings and public widgets, vanity invite usage, welcome screens, and onboarding configuration.
 - Preserve unknown guild feature identifiers and setting values, exact permission bitsets, and omitted versus null guild edits.
 - Decode guild channels, categories, threads, and direct messages with typed details while retaining the existing channel lookup API.
-- List visible guild channels; create, edit, reorder, and delete channels; and set or remove role and member permission overwrites with exact permission bitsets. Edit existing threads without adding thread creation, listing, or membership operations.
+- List visible guild channels; create, edit, reorder, and delete channels; and set or remove role and member permission overwrites with exact permission bitsets.
+- Start threads from messages or without a source message, edit existing threads, and create forum or media posts with a plain-text initial message and safe mention defaults. Rich content and uploads are not part of typed post creation.
+- List visible active threads and page through archived threads using exact timestamp or thread ID cursors. Join, leave, add, remove, fetch, and list thread memberships, including v10 pagination with guild member expansion.
 - Fetch, page through, search, and edit guild members. Add or remove individual role assignments and kick members. Partial member profiles preserve omissions and unknown flag bits. Member edits distinguish HTTP 204 from a missing snapshot on HTTP 200.
 - List, fetch, create, edit, reorder, and delete guild roles. Preserve role tags, modern colors, and exact permission bitsets, and distinguish omitted fields from explicit nulls in member and role writes.
 - Deliver typed Gateway guild, channel, thread, role, and member lifecycle events. Distinguish a guild outage from removal and preserve partial guild and member data without caching state or fetching members.
+- Deliver typed `.threadListSync`, `.threadMemberUpdate`, and `.threadMembersUpdate` dispatches, preserving omitted collections and partial profiles. Other users' membership changes require the privileged Guild Members intent.
 - These dispatches replace `.unknown`. Update exhaustive `DiscordGatewayEvent.Payload` switches or add a default branch. The 256-event buffer and interaction admission are unchanged.
 
 ## v0.3.0

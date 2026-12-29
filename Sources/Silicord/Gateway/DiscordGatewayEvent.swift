@@ -50,6 +50,12 @@ public struct DiscordGatewayEvent: Equatable, Sendable, CustomStringConvertible,
         indirect case threadUpdate(DiscordChannel)
         /// A thread was deleted. Only its identifiers and type are supplied.
         case threadDelete(DiscordGatewayThreadDelete)
+        /// Discord synced active threads visible to the bot.
+        case threadListSync(DiscordGatewayThreadListSync)
+        /// The bot's own thread membership was updated.
+        indirect case threadMemberUpdate(DiscordGatewayThreadMemberUpdate)
+        /// Users were added to or removed from a thread.
+        case threadMembersUpdate(DiscordGatewayThreadMembersUpdate)
         /// A guild role was created.
         indirect case guildRoleCreate(DiscordGatewayGuildRole)
         /// A guild role was updated.
