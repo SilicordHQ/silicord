@@ -94,7 +94,7 @@ extension DiscordRESTClient {
         [.literal("guilds"), .majorParameter(id.description)]
     }
 
-    private func guildRoute(_ id: GuildID, resource: String? = nil, query: [URLQueryItem] = []) throws -> DiscordRoute {
+    func guildRoute(_ id: GuildID, resource: String? = nil, query: [URLQueryItem] = []) throws -> DiscordRoute {
         var path = guildPath(id)
         if let resource { path.append(.literal(resource)) }
         return try DiscordRoute(path, query: query)

@@ -105,6 +105,15 @@ struct Consumer {
         precondition(decoded == id && decoded.description == "18446744073709551615")
         _ = try DiscordRoute([.literal("channels"), .majorParameter(id.description)])
         _ = try DiscordRequestBody.json(["content": "offline"])
+        let category = try JSONDecoder().decode(DiscordChannel.self, from: Data(
+            #"{"id":"42","type":4,"name":"fixture","permission_overwrites":[]}"#.utf8
+        ))
+        precondition(category.type == 4 && category.kind == .guildCategory && category.name == "fixture")
+        guard case .guild(let details) = category.details else { preconditionFailure("Expected guild channel") }
+        precondition(details.permissionOverwrites?.isEmpty == true)
+        var settings = DiscordGuildChannelSettings()
+        settings.parentID = .null
+        _ = try DiscordRequestBody.json(DiscordGuildChannelEdit(settings: settings))
         let rest = try DiscordRESTClient(botToken: "fixture-not-a-credential")
         let client = DiscordClient(rest: rest, intents: [.guildMessages, .messageContent])
         precondition(client.rest === rest)

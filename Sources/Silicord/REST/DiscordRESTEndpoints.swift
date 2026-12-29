@@ -25,12 +25,6 @@ extension DiscordRESTClient {
         return try await decode(DiscordUser.self, method: .get, from: route)
     }
 
-    /// Fetches a channel by ID.
-    public func channel(_ id: ChannelID) async throws -> DiscordChannel {
-        let route = try DiscordRoute(channelPath(id))
-        return try await decode(DiscordChannel.self, method: .get, from: route)
-    }
-
     /// Fetches one message from the given channel.
     public func message(_ id: MessageID, in channel: ChannelID) async throws -> DiscordMessage {
         let route = try DiscordRoute(messagesPath(channel) + [.parameter(id.description)])
@@ -140,10 +134,6 @@ extension DiscordRESTClient {
 
     func messagesPath(_ id: ChannelID) -> [DiscordRoute.Segment] {
         channelPath(id) + [.literal("messages")]
-    }
-
-    private func channelPath(_ id: ChannelID) -> [DiscordRoute.Segment] {
-        [.literal("channels"), .majorParameter(id.description)]
     }
 }
 

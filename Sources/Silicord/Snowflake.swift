@@ -77,6 +77,8 @@ public enum SnowflakeKind {
     public enum Guild {}
     /// The kind of a channel identifier.
     public enum Channel {}
+    /// The kind of a forum or media channel tag identifier.
+    public enum ForumTag {}
     /// The kind of a message identifier.
     public enum Message {}
     /// The kind of an attachment identifier.
@@ -113,6 +115,8 @@ public typealias UserID = Snowflake<SnowflakeKind.User>
 public typealias GuildID = Snowflake<SnowflakeKind.Guild>
 /// A Discord channel identifier.
 public typealias ChannelID = Snowflake<SnowflakeKind.Channel>
+/// A tag identifier in a Discord forum or media channel.
+public typealias ForumTagID = Snowflake<SnowflakeKind.ForumTag>
 /// A Discord message identifier.
 public typealias MessageID = Snowflake<SnowflakeKind.Message>
 /// A Discord attachment identifier.

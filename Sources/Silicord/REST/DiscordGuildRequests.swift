@@ -1,6 +1,6 @@
 import Foundation
 
-/// A change to an optional, nullable guild setting.
+/// A change to an optional, nullable guild or guild channel setting.
 public enum DiscordGuildField<Value: Sendable>: Sendable {
     /// Leave the setting unchanged.
     case omitted
@@ -9,13 +9,18 @@ public enum DiscordGuildField<Value: Sendable>: Sendable {
     /// Send a replacement value.
     case value(Value)
 
-    fileprivate func encode<Key: CodingKey>(into fields: inout KeyedEncodingContainer<Key>, forKey key: Key) throws
+    func encode<Key: CodingKey>(into fields: inout KeyedEncodingContainer<Key>, forKey key: Key) throws
     where Value: Encodable {
         switch self {
         case .omitted: break
         case .null: try fields.encodeNil(forKey: key)
         case .value(let value): try fields.encode(value, forKey: key)
         }
+    }
+
+    var suppliedValue: Value? {
+        if case .value(let value) = self { return value }
+        return nil
     }
 }
 

@@ -119,6 +119,47 @@ or `.value` to replace a nullable setting. Discord checks permissions and
 feature requirements. Use ``DiscordRESTClient/leaveGuild(_:)`` to remove the bot.
 These requests use the same authentication and rate limiter as other REST calls.
 
+### Managing channels
+
+Use ``DiscordRESTClient/channel(_:)`` to fetch a ``DiscordChannel``. The original
+numeric `type` remains available. Use `kind` for typed comparisons and switch on
+`details` to read guild, thread, or direct-message metadata. Guild details cover
+categories, voice and stage settings, and forum and media tags and configuration.
+Missing data is not filled with defaults. A forum's last activity can point to
+a thread rather than a message.
+
+``DiscordRESTClient/guildChannels(_:)`` only returns guild channels visible to
+the bot and does not include threads. To create a channel, use
+``DiscordGuildChannelCreate``. To change one, use ``DiscordGuildChannelEdit``
+with ``DiscordRESTClient/modifyChannel(_:with:currentType:auditLogReason:)``.
+For nullable settings, `.omitted` sends no key, `.null` sends JSON null, and
+`.value` sends a replacement. Pass the channel's current kind for additional
+range checks without another network request. Use ``DiscordThreadEdit`` to
+edit an existing thread.
+
+Channel creation, edits, and reordering require Manage Channels in the applicable
+scope. Bulk reordering can include at most one parent change per call. Moving a
+channel requires access to it and permissions at the destination; syncing
+overwrites also requires Manage Roles. To edit an individual overwrite, pass a
+``DiscordChannelOverwriteEdit`` to
+``DiscordRESTClient/setChannelPermissionOverwrite(_:in:auditLogReason:)``.
+This is a replacement: omitted or null allow and deny bitsets default to zero
+on Discord. Setting or deleting an overwrite requires Manage Roles. A thread
+inherits its parent channel's overwrites.
+
+``DiscordRESTClient/deleteChannel(_:auditLogReason:)`` permanently deletes a
+guild channel or thread, or closes a direct message. Deleting a category
+detaches its children. An error after a request was sent does not prove that
+Discord left the resource unchanged. All channel writes here support audit-log
+reasons and use the shared REST limiter. Discord determines effective
+permissions and feature eligibility.
+
+See Discord's [Channel Resource](https://docs.discord.com/developers/resources/channel)
+and [guild channel operations](https://docs.discord.com/developers/resources/guild#get-guild-channels).
+Group-DM management is not part of the bot client. Thread creation, forum post
+creation, active and archived thread listings, and membership operations are
+outside this channel API.
+
 ### Managing application commands
 
 Call ``DiscordRESTClient/applicationCommands(for:)`` with the application's ID,
@@ -378,6 +419,32 @@ and [Discord's rate limit reference](https://docs.discord.com/developers/topics/
 - ``DiscordGuildContentFilter``
 - ``DiscordGuildSystemChannelFlags``
 - ``DiscordGuildRequestError``
+
+### Channel resources and settings
+
+- ``DiscordChannel``
+- ``DiscordChannelType``
+- ``DiscordChannelFlags``
+- ``DiscordGuildChannel``
+- ``DiscordChannelVoiceSettings``
+- ``DiscordChannelForumSettings``
+- ``DiscordForumTag``
+- ``ForumTagID``
+- ``DiscordDefaultReaction``
+- ``DiscordThreadChannel``
+- ``DiscordThreadMetadata``
+- ``DiscordThreadMember``
+- ``DiscordDirectMessageChannel``
+- ``DiscordGuildChannelCreate``
+- ``DiscordGuildChannelEdit``
+- ``DiscordGuildChannelSettings``
+- ``DiscordGuildChannelPositionEdit``
+- ``DiscordForumTagEdit``
+- ``DiscordThreadEdit``
+- ``DiscordChannelPermissionOverwrite``
+- ``DiscordChannelOverwriteTarget``
+- ``DiscordChannelOverwriteEdit``
+- ``DiscordChannelRequestError``
 
 ### Application commands
 

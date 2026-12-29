@@ -5,6 +5,8 @@
 - Fetch and edit guild snapshots, list the bot's guilds with pagination and optional counts, and leave a guild.
 - Read guild previews, widget settings and public widgets, vanity invite usage, welcome screens, and onboarding configuration.
 - Preserve unknown guild feature identifiers and setting values, exact permission bitsets, and omitted versus null guild edits.
+- Decode guild channels, categories, threads, and direct messages with typed details while retaining the existing channel lookup API.
+- List visible guild channels; create, edit, reorder, and delete channels; and set or remove role and member permission overwrites with exact permission bitsets. Edit existing threads without adding thread creation, listing, or membership operations.
 
 ## v0.3.0
 

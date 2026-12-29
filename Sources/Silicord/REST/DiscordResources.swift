@@ -42,25 +42,6 @@ public struct DiscordUser: Decodable, Equatable, Sendable {
     }
 }
 
-/// The core fields of a guild or direct-message channel.
-public struct DiscordChannel: Decodable, Sendable {
-    /// The channel's identifier.
-    public let id: ChannelID
-    /// Discord's numeric channel type. Unknown values are preserved.
-    public let type: Int
-    /// The containing guild, when supplied.
-    public let guildID: GuildID?
-    /// The channel's name, when available.
-    public let name: String?
-    /// The channel's topic, when available.
-    public let topic: String?
-
-    private enum CodingKeys: String, CodingKey {
-        case id, type, name, topic
-        case guildID = "guild_id"
-    }
-}
-
 /// The core fields shared by REST messages and Gateway message dispatches.
 public struct DiscordMessage: Decodable, Equatable, Sendable {
     /// A user or webhook presented as the message author.

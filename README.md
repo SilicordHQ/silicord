@@ -115,6 +115,27 @@ For example, set `edit.description = .null` to clear a description, or
 setting stays unchanged. Discord enforces permissions and feature requirements.
 `leaveGuild` removes the authenticated bot from that guild.
 
+### Channels
+
+Use `rest.channel(channelID)` to fetch a channel by ID. Its `kind` and
+`details` distinguish guild channels (including categories), threads, and
+direct messages. `rest.guildChannels(guildID)` lists visible guild channels,
+excluding threads. Unknown type codes, flag bits, and permission bits are
+preserved.
+
+Use `createGuildChannel`, `modifyChannel`, and `modifyGuildChannelPositions`
+to manage guild channels. `modifyThreadChannel` edits an existing thread.
+For example, `settings.parentID = .null` removes a category assignment;
+`.omitted` leaves it unchanged. Use `setChannelPermissionOverwrite` to create
+or replace a role or member overwrite and `deleteChannelPermissionOverwrite`
+to remove it. These writes support an audit-log reason. Discord checks
+permissions and channel eligibility.
+
+`deleteChannel` permanently deletes a guild channel or thread, or closes a
+direct message. Deleting a category detaches its children. Thread creation,
+forum posts, active and archived thread lists, and thread membership operations
+are not included.
+
 ### Application commands
 
 Use `rest.applicationCommands(for: applicationID)` to manage slash, user,
