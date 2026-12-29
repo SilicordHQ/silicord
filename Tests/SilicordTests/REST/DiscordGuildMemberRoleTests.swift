@@ -123,6 +123,13 @@ import Testing
         try await kick.removeGuildMember(user, from: guild, auditLogReason: "kick")
     }
 
+    @Test func successfulMemberEditWithMissingSnapshotIsNotNoContent() async throws {
+        let client = try mock(.patch, memberPath, status: 200) { _ in }
+        await #expect(throws: DiscordRESTError.emptyResponse) {
+            try await client.modifyGuildMember(user, in: guild, with: .init())
+        }
+    }
+
     @Test func listAndFetchRolesPreserveTagsPermissionBitsAndUnknownValues() async throws {
         let list = try mock(.get, "/guilds/123/roles", response: "[\(Self.guildRole)]")
         let get = try mock(.get, rolePath, response: Self.guildRole)

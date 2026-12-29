@@ -135,8 +135,9 @@ replace role assignments, change server mute or deafen, move or disconnect a
 member in voice, set or clear a timeout, or change editable flags. For example,
 `edit.communicationDisabledUntil = .null` removes a timeout; omitting the field
 leaves it unchanged. Use `addGuildMemberRole` and `removeGuildMemberRole` for a
-single assignment instead of replacing the list. `removeGuildMember` kicks the
-member from the guild.
+single assignment instead of replacing the list. A member edit returns the
+updated member, or `nil` for HTTP 204. `removeGuildMember` kicks the member from
+the guild.
 
 `guildRoles` and `guildRole` return the same `DiscordRole` used in guild
 snapshots, including available tags, modern color data, and exact permission
@@ -149,8 +150,10 @@ All member and role writes support audit-log reasons. Discord checks effective
 permissions, hierarchy, managed-role and feature restrictions, and target
 eligibility. For example, Manage Roles does not authorize editing higher roles
 or granting permissions the bot lacks, and guild owners and administrators
-cannot be timed out. REST success does not wait for Gateway delivery; cancellation
-or a failed response after sending does not mean the mutation was rolled back.
+cannot be timed out. REST success does not wait for Gateway delivery. Role
+events use the Guilds intent, and events about other members require the
+privileged Guild Members intent. Cancellation or a failed response after
+sending does not mean the mutation was rolled back.
 
 ### Channels
 

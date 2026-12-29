@@ -36,20 +36,17 @@ extension DiscordRESTClient {
     /// Changes a member's settings, including real changes to role assignments and timeouts.
     ///
     /// Discord rejects timeouts on the guild owner and members with Administrator.
-    /// A successful no-content response returns nil. Success does not wait for Gateway delivery.
+    /// A 204 response returns nil. Success does not wait for Gateway delivery.
     @discardableResult
     public func modifyGuildMember(
         _ user: UserID, in guild: GuildID, with edit: DiscordGuildMemberEdit, auditLogReason: String? = nil
     ) async throws -> DiscordGuildMember? {
         try edit.validate()
-        do {
-            return try await decode(
-                DiscordGuildMember.self, method: .patch, from: DiscordRoute(guildMemberPath(guild, user)),
-                body: .json(edit), auditLogReason: auditLogReason
-            )
-        } catch DiscordRESTError.emptyResponse {
-            return nil
-        }
+        let response = try await sendResponse(
+            .patch, to: DiscordRoute(guildMemberPath(guild, user)), body: .json(edit), auditLogReason: auditLogReason
+        )
+        if response.statusCode == 204 { return nil }
+        return try Self.decode(DiscordGuildMember.self, from: response.data)
     }
 
     /// Assigns one role to a member. Requires Manage Roles and authority over the role.

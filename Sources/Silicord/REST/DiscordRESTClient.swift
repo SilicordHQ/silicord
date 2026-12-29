@@ -72,6 +72,13 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
         _ method: DiscordHTTPMethod, to route: DiscordRoute, body: DiscordRequestBody? = nil,
         auditLogReason: String?, accept: String = "application/json"
     ) async throws -> Data {
+        try await sendResponse(method, to: route, body: body, auditLogReason: auditLogReason, accept: accept).data
+    }
+
+    func sendResponse(
+        _ method: DiscordHTTPMethod, to route: DiscordRoute, body: DiscordRequestBody? = nil,
+        auditLogReason: String?, accept: String = "application/json"
+    ) async throws -> (data: Data, statusCode: Int) {
         var request = request(method, route: route, body: body, accept: accept)
         if let auditLogReason {
             let unreserved = CharacterSet(
@@ -115,7 +122,7 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
             let payload = success ? nil : try? JSONDecoder().decode(DiscordErrorPayload.self, from: data)
             let advice = await limiter.complete(admission, response: http, payload: payload)
             try Task.checkCancellation()
-            if success { return data }
+            if success { return (data, http.statusCode) }
             if http.statusCode == 429, advice.shouldRetry, retries < 2 {
                 retries += 1
                 continue
@@ -147,6 +154,10 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
         auditLogReason: String?
     ) async throws -> Response {
         let data = try await send(method, to: route, body: body, auditLogReason: auditLogReason)
+        return try Self.decode(type, from: data)
+    }
+
+    static func decode<Response: Decodable>(_ type: Response.Type, from data: Data) throws -> Response {
         guard !data.isEmpty else { throw DiscordRESTError.emptyResponse }
         do {
             return try JSONDecoder().decode(type, from: data)

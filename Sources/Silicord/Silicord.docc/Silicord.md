@@ -142,7 +142,8 @@ Pass a ``DiscordGuildMemberEdit`` to
 from voice, or end a timeout, and `.value([])` to clear assignable roles. Prefer
 ``DiscordRESTClient/addGuildMemberRole(_:to:in:auditLogReason:)`` or
 ``DiscordRESTClient/removeGuildMemberRole(_:from:in:auditLogReason:)`` when
-changing only one assignment. A successful member edit may return no snapshot.
+changing only one assignment. A member edit returns the updated member on
+HTTP 200 or `nil` on HTTP 204. A missing body on HTTP 200 is an error.
 ``DiscordRESTClient/removeGuildMember(_:from:auditLogReason:)`` kicks the member.
 
 Both ``DiscordRESTClient/guildRoles(_:)`` and ``DiscordRESTClient/guildRole(_:in:)``
@@ -168,10 +169,13 @@ conditions from cached state or fetch them as a preflight.
 
 Member and role writes support audit-log reasons and share the REST limiter.
 Kicks, reassignment, role deletion, and timeouts have real consequences. REST
-success does not wait for Gateway events. Cancellation or a failure after
-sending does not imply rollback; read the resource to reconcile uncertain state.
-See Discord's [Guild Resource](https://docs.discord.com/developers/resources/guild)
-and [Permissions](https://docs.discord.com/developers/topics/permissions).
+success does not wait for Gateway events. Role events use `GUILDS`, and member
+updates and removals for other users use the privileged `GUILD_MEMBERS` intent.
+Cancellation or a failure after sending does not imply rollback; read the
+resource to reconcile uncertain state. See Discord's
+[Guild Resource](https://docs.discord.com/developers/resources/guild),
+[Permissions](https://docs.discord.com/developers/topics/permissions), and
+[Gateway intents](https://docs.discord.com/developers/events/gateway#list-of-intents).
 
 ### Managing channels
 

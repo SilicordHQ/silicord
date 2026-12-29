@@ -130,6 +130,11 @@ struct Consumer {
         roleSettings.colors = .value(.init(primary: .value(0x12_34_56), secondary: .null))
         _ = try DiscordRequestBody.json(roleSettings)
         _ = try DiscordRequestBody.json([DiscordGuildRolePositionEdit(id: .init(rawValue: 42), position: .value(1))])
+        let role = try JSONDecoder().decode(DiscordRole.self, from: Data(
+            #"{"id":"42","name":"Fixture","permissions":"18446744073709551617","position":1,"color":0,"colors":{"primary_color":0},"hoist":false,"managed":true,"mentionable":false,"flags":1,"tags":{"premium_subscriber":null}}"#.utf8
+        ))
+        precondition(role.permissions == bits && role.flags == 1 && role.colors?.primary == 0)
+        precondition(role.isManaged && role.tags?.isPremiumSubscriber == true)
         let rest = try DiscordRESTClient(botToken: "fixture-not-a-credential")
         let client = DiscordClient(rest: rest, intents: [.guildMessages, .messageContent])
         precondition(client.rest === rest)
