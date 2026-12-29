@@ -1,39 +1,34 @@
 # Silicord engineering contract
 
-## Scope and priorities
+## Scope and design
 
 - Support only Apple Silicon (arm64) and macOS 26.6+. Use the latest stable, officially documented Discord bot APIs. Treat official Discord and Apple documentation as authoritative.
 - Work toward comprehensive bot API coverage, including voice and audio. Do not add self-bots, undocumented endpoints, legacy platform support, or speculative functionality.
-- Prioritize correctness and protocol compliance; security and concurrency safety; reliability and resource lifecycle; performance and resource efficiency; maintainability; API ergonomics; feature completeness, in that order. Do not optimize for development speed. Save tokens without compromising quality.
-
-## Engineering
-
+- Prioritize correctness and protocol compliance, then security and concurrency safety, reliability and resource lifecycle, performance and resource efficiency, maintainability, API ergonomics, and feature completeness.
 - Use modern Swift with strict concurrency. Prefer async/await, AsyncSequence, Sendable, structured concurrency, and appropriate isolation. Make cancellation, concurrency bounds, backpressure, and deterministic cleanup explicit where relevant.
-- Avoid unnecessary unsafe code, unchecked Sendable, force unwraps, and suppressed diagnostics. Default to Apple frameworks and system libraries; justify any third-party dependency and obtain explicit owner approval first.
-- Balance throughput, latency, memory, idle CPU, and energy. Measure before making performance claims.
-- Provide ergonomic high-level APIs and accessible low-level components. Keep files and modules cohesive; introduce abstractions only when needed.
+- Avoid unnecessary unsafe code, unchecked Sendable, force unwraps, and suppressed diagnostics. Prefer Apple frameworks and system libraries. Justify third-party dependencies and obtain owner approval first.
+- Balance throughput, latency, memory, idle CPU, and energy. Provide ergonomic high-level APIs and accessible low-level components. Keep modules cohesive and add abstractions only when needed.
 
-## Verification and security
+## Verification and releases
 
-- Verify on local Apple Silicon. Do not add GitHub Actions or hosted CI unless explicitly requested. Use deterministic offline tests by default and Swift Testing unless a concrete requirement calls for XCTest. Cover regressions and relevant failures; use benchmarks, stress tests, and sanitizers as appropriate.
-- Make live Discord tests opt-in and confine them to the dedicated test environment. Never stress-test live Discord services. Follow Discord authentication, permission, and rate-limit requirements.
-- Keep dedicated test credentials in the ignored local `.env`. SwiftPM does not load it. Access secrets only when necessary for an explicitly scoped live operation. Never expose secrets in source, logs, summaries, command output, tests, docs, or GitHub. Never commit credentials or sensitive test artifacts.
-- Verify affected tests and relevant builds before merging or publishing. Release only after debug and release builds and tests pass, with no project-generated warnings or known critical defects, accurate docs, and applicable integrations verified. Report only checks performed; distinguish declared from tested compatibility.
+- Verify on local Apple Silicon. Use deterministic offline tests by default and Swift Testing unless XCTest is required. Use benchmarks, stress tests, and sanitizers as appropriate. Do not add hosted CI unless explicitly requested.
+- Keep live Discord tests opt-in and confined to the dedicated test environment. Never stress-test live Discord. Follow Discord authentication, permission, and rate-limit requirements.
+- Keep test credentials in the ignored local `.env`, which SwiftPM does not load. Access them only for explicitly scoped live operations. Never expose or commit credentials or sensitive test artifacts.
+- Verify affected builds and tests before merging or publishing. Release only within assigned scope after debug and release builds and tests pass, with accurate docs, applicable integration checks, no project-generated warnings, and no known critical defects. Distinguish declared from tested compatibility.
+- Use Conventional Commits. Choose direct commits or short-lived branches by risk. Use PRs when useful, delete merged development branches, and avoid duplicate issues. Read-only audits may file authorized, evidence-backed issues but must not change implementation.
+- Work single-agent unless delegation is explicitly authorized.
+- Obtain explicit approval for force pushes, destructive history rewrites, deletion of repositories or unmerged work, and credential or access changes.
+- Use SemVer starting at v0.1.0. Preserve public API compatibility in patches. Justify pre-1.0 minor breaking changes and document migration. Avoid unnecessary shims. Reserve v1.0.0 for API and architectural maturity.
 
-## Git and releases
+## Documentation and source style
 
-- Run routine git and gh operations autonomously. Choose direct commits or temporary branches based on risk and complexity. Use Conventional Commits; open PRs when useful, merge verified work, and delete merged development branches. Manage concrete GitHub issues without duplication.
-- Obtain explicit approval before force pushes, destructive history rewrites, deleting repositories or unmerged work, or changing credentials or access. Publish releases only within assigned release scope. Read-only audits may file authorized, evidence-backed issues but must not modify implementation.
-- Use SemVer starting at v0.1.0. Preserve public API compatibility in patches. Justify pre-1.0 minor breaking changes and provide migration guidance. Avoid unnecessary shims. Reserve v1.0.0 for genuine API and architectural maturity.
+- Write concise, natural technical prose without em dashes, filler, or exaggerated claims. Keep the README, changelog, examples, and contribution guidance accurate.
+- In every maintained source language, keep implementation comments minimal and limited to non-obvious technical information, such as protocol constraints, concurrency invariants, or justified workarounds. No decorative separators, redundant commentary, or commented-out code. Keep public API documentation concise and useful; preserve meaningful DocC.
+- Apply the style to new or changed code without unrelated cleanup. Keep the Astro Starlight site in the separate `silicord-website` repository and deploy manually through Netlify when authorized.
 
-## Documentation
+## Storage maintenance
 
-- Write concise, natural technical English. Do not use em dashes, AI-style filler, marketing, exaggerated claims, redundant headings, or repetitive conclusions.
-- Make code self-explanatory through naming, structure, and types. Do not use comments that restate implementation, decorative separators, or commented-out code. Retain concise comments only for non-obvious protocol requirements, concurrency invariants, security constraints, safety requirements, and justified workarounds. Retain meaningful public API DocC documentation.
-- Apply this commenting policy to new and modified code without unrelated repository-wide cleanup. Keep the README, changelog, examples, and contribution guidance accurate as they develop.
-- When needed, build the documentation site in a separate `silicord-website` repository with Astro Starlight and deploy it manually through Netlify. Do not start it prematurely.
-
-## Codex workflow
-
-- Stay within the assigned mission. Work single-agent unless explicitly authorized to delegate. Reuse context and repository knowledge; inspect only relevant files unless broader investigation is justified.
-- Batch related changes and checks. Avoid redundant planning, discovery, narration, and tool calls. Do not trade correctness or verification for fewer tokens. Report concise, evidence-based outcomes, limitations, and blockers. Do not start unrelated missions.
+- Remove temporary mission scripts, diagnostics, and experiments at mission close. Inspect storage at meaningful milestones with `du -k -d 1 . .build` when `.build` exists.
+- After successful framework releases, remove disposable build and verification output once required evidence is retained. Preserve incremental caches during active development unless storage pressure warrants removal.
+- Review exact targets before deletion. Confirm each is regenerable, untracked (`git ls-files -- <path>` returns nothing), physically inside the repository, and idle (check build processes and open files). Reject unexpected symlinks and paths outside the repository; do not follow symlinks during deletion. Use explicit paths and required approvals, never blanket Git cleanup.
+- Preserve tracked files, Git metadata, credentials and environment files, lockfiles, uncommitted work, required verification evidence, non-regenerable files, and global caches and toolchains.
