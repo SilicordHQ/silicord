@@ -24,7 +24,7 @@
 
 - Write concise, natural technical prose without em dashes, filler, or exaggerated claims. Keep the README, changelog, examples, and contribution guidance accurate.
 - In every maintained source language, keep implementation comments minimal and limited to non-obvious technical information, such as protocol constraints, concurrency invariants, or justified workarounds. No decorative separators, redundant commentary, or commented-out code. Keep public API documentation concise and useful; preserve meaningful DocC.
-- Apply the style to new or changed code without unrelated cleanup. Keep the Astro Starlight site in the separate `silicord-website` repository and deploy manually through Netlify when authorized.
+- Apply the style to new or changed code without unrelated cleanup. Keep the Astro Starlight site in the separate `SilicordHQ/website` repository. Netlify builds the site from `main` on Git pushes.
 
 ## Storage maintenance
 
