@@ -1,6 +1,6 @@
 # Silicord
 
-<img src="assets/silicord.svg" width="96" height="96" alt="Silicord logo: a white winged bot on an orange-red tile">
+<img src="assets/silicord.svg" width="96" height="96" alt="Silicord logo: an ivory robot on an orange-to-red background">
 
 Silicord is a Swift library for Discord bots on Apple Silicon Macs. It provides typed Snowflake identifiers, a bot-authenticated REST client, and a single-connection Discord Gateway v10 client. Silicord is pre-1.0, and its public API may evolve in future minor releases.
 
