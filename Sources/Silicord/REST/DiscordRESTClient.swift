@@ -191,7 +191,7 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
     }
 }
 
-let discordUserAgent = "DiscordBot (https://github.com/itssuross/silicord, 0.2.0)"
+let discordUserAgent = "DiscordBot (https://github.com/SilicordHQ/silicord, 0.2.0)"
 
 final class RESTSession: Sendable {
     private let session: URLSession

@@ -20,7 +20,8 @@ import Testing
             #expect(request.url?.absoluteString ==
                 "https://discord.com/api/v10/channels/12/caf%C3%A9%3F%23%25?q=a%2Bb%20%26c%23&q=second")
             #expect(request.httpMethod == "POST")
-            #expect(request.value(forHTTPHeaderField: "User-Agent")?.hasPrefix("DiscordBot (") == true)
+            #expect(request.value(forHTTPHeaderField: "User-Agent") ==
+                "DiscordBot (https://github.com/SilicordHQ/silicord, 0.2.0)")
             #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
             #expect(request.httpBody == Data(#"{"id":"12"}"#.utf8))
             return try httpResponse(request.url, status: 201, body: #"{"id":"12"}"#)

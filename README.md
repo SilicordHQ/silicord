@@ -11,7 +11,7 @@ You need Apple Silicon (arm64), macOS 26.6 or later, and an Xcode toolchain with
 In `Package.swift`, add this to the package's `dependencies`:
 
 ```swift
-.package(url: "https://github.com/itssuross/silicord.git", exact: "0.4.0")
+.package(url: "https://github.com/SilicordHQ/silicord.git", exact: "0.4.0")
 ```
 
 Add the library product to your bot target's `dependencies`:
