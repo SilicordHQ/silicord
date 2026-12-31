@@ -4,6 +4,8 @@
 
 Silicord is a Swift library for Discord bots on Apple Silicon Macs. It provides typed Snowflake identifiers, a bot-authenticated REST client, and a single-connection Discord Gateway v10 client. Silicord is pre-1.0, and its public API may evolve in future minor releases.
 
+[Documentation](https://silicord.netlify.app/) · [Discord community](https://discord.gg/Pe9BpwgtZr) · [Examples](https://github.com/SilicordHQ/examples) · [Bot template](https://github.com/SilicordHQ/bot-template) · [Community bot](https://github.com/SilicordHQ/community-bot) ([v0.1.0 release](https://github.com/SilicordHQ/community-bot/releases/tag/v0.1.0))
+
 ## Install with SwiftPM
 
 You need Apple Silicon (arm64), macOS 26.6 or later, and an Xcode toolchain with Swift 6.4 or later. Set your package's minimum macOS version to 26.6 or later.
