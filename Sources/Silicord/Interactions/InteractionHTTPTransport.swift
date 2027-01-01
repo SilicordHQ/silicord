@@ -312,7 +312,7 @@ struct InteractionHTTPTransport: Sendable {
         let timeout = Double(duration.seconds) + Double(duration.attoseconds) / 1e18
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
         request.httpMethod = route.method.rawValue
-        request.setValue(discordUserAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(SilicordRelease.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if let body {
             request.httpBody = body.data

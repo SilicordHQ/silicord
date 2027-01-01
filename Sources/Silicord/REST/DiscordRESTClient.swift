@@ -181,7 +181,7 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
         var request = URLRequest(url: route.url)
         request.httpMethod = method.rawValue
         request.setValue("Bot \(botToken)", forHTTPHeaderField: "Authorization")
-        request.setValue(discordUserAgent, forHTTPHeaderField: "User-Agent")
+        request.setValue(SilicordRelease.userAgent, forHTTPHeaderField: "User-Agent")
         request.setValue(accept, forHTTPHeaderField: "Accept")
         if let body {
             request.httpBody = body.data
@@ -190,8 +190,6 @@ public final class DiscordRESTClient: Sendable, CustomStringConvertible, CustomD
         return request
     }
 }
-
-let discordUserAgent = "DiscordBot (https://github.com/SilicordHQ/silicord, 0.2.0)"
 
 final class RESTSession: Sendable {
     private let session: URLSession

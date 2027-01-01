@@ -2,6 +2,14 @@
 
 Run from the repository root on Apple Silicon with the project toolchain. The offline checks do not load credentials, contact Discord, publish, or require a third-party package.
 
+When preparing a release, add its `## vMAJOR.MINOR.PATCH` heading at the top of
+the release entries in `CHANGELOG.md` and set `version` in
+[`SilicordRelease.swift`](../Sources/Silicord/SilicordRelease.swift) to match,
+without the `v` prefix. REST and interaction requests share the resulting
+`DiscordBot` User-Agent. Run `Scripts/verify-release.sh --identity-only` for a
+quick check against the latest changelog release without building. The full
+script runs this check first.
+
 ```sh
 swift build -c debug -Xswiftc -warnings-as-errors
 swift test -c debug -Xswiftc -warnings-as-errors

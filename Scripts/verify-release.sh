@@ -1,8 +1,28 @@
 #!/bin/bash
-# Offline package, platform, DocC, and example checks. Build/test and workloads
+# Offline release identity, package, platform, DocC, and example checks. Build/test and workloads
 # are separate so sanitizer and performance runs do not affect one another.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [[ $# -gt 1 || ($# -eq 1 && $1 != --identity-only) ]]; then
+    echo "Usage: $0 [--identity-only]" >&2
+    exit 1
+fi
+
+expected_version=$(awk '/^## v/ {print substr($0, 5); exit}' CHANGELOG.md)
+if [[ ! $expected_version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+    echo "Expected a release heading of the form '## vMAJOR.MINOR.PATCH' in CHANGELOG.md." >&2
+    exit 1
+fi
+embedded_version=$(sed -nE 's/^[[:blank:]]*static let version = "([^"]+)"$/\1/p' Sources/Silicord/SilicordRelease.swift)
+if [[ $embedded_version != "$expected_version" ]]; then
+    echo "Silicord release identity mismatch: expected $expected_version from CHANGELOG.md, found ${embedded_version:-no version} in SilicordRelease.swift." >&2
+    exit 1
+fi
+echo "Silicord release identity verified: $embedded_version."
+if [[ ${1:-} == --identity-only ]]; then
+    exit 0
+fi
+
 root=$PWD
 output="$root/.build/release-verification"
 mkdir -p "$output"

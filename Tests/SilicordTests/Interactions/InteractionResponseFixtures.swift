@@ -147,7 +147,8 @@ func expectInteractionRequest(
     #expect(underlying.value(forHTTPHeaderField: "Authorization") == nil)
     #expect(underlying.value(forHTTPHeaderField: "Cookie") == nil)
     #expect(underlying.value(forHTTPHeaderField: "Accept") == "application/json")
-    #expect(underlying.value(forHTTPHeaderField: "User-Agent") == discordUserAgent)
+    #expect(underlying.value(forHTTPHeaderField: "User-Agent") ==
+        "DiscordBot (https://github.com/SilicordHQ/silicord, \(SilicordRelease.version))")
     #expect(underlying.timeoutInterval > 0)
     if let json {
         let actual = try JSONDecoder().decode(DiscordGatewayObject.self, from: #require(underlying.httpBody))
