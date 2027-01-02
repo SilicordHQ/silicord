@@ -166,7 +166,7 @@ struct InteractionDispatcher: Sendable {
             case .deferred where completeDeferred:
                 _ = try await runtime.webhook(
                     reference, route: .original(.edit), body: try interactionJSON(DiscordMessageEdit(content: .value(text))),
-                    hasText: true, onlyIfDeferred: true
+                    suppliesMessageContent: true, onlyIfDeferred: true
                 )
             case .acknowledged, .deferred:
                 break

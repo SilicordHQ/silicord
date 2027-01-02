@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Create channel messages with text, rich embeds, or both. Replace or clear embeds in channel message edits, with local validation and mention parsing disabled by default.
+- Send rich interaction replies and follow-ups, complete deferred replies with embeds alone, and replace or clear embeds in original and follow-up edits.
 
 ## v0.4.0
 

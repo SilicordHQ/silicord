@@ -74,12 +74,18 @@ public struct DiscordMessageEdit: Encodable, Sendable {
 
     /// Encodes the supplied fields using Discord's JSON edit format.
     public func encode(to encoder: any Encoder) throws {
-        try ChannelPayload(edit: self, embeds: .omitted).encode(to: encoder)
+        try Payload(edit: self, embeds: .omitted).encode(to: encoder)
     }
 
-    struct ChannelPayload: Encodable {
+    struct Payload: Encodable {
         let edit: DiscordMessageEdit
         let embeds: DiscordMessageEditField<[DiscordOutboundEmbed]>
+
+        var suppliesMessageContent: Bool {
+            if case .value(let content) = edit.content, !content.isEmpty { return true }
+            if case .value(let embeds) = embeds, !embeds.isEmpty { return true }
+            return false
+        }
 
         func encode(to encoder: any Encoder) throws {
             var fields = encoder.container(keyedBy: CodingKeys.self)
@@ -110,7 +116,7 @@ struct DiscordMentionPolicy: Encodable, Sendable {
     }
 }
 
-/// A JSON request to create a channel message with text, rich embeds, or both.
+/// A JSON request to create a message with text, rich embeds, or both.
 public struct DiscordMessageCreate: Encodable, Sendable {
     /// Optional text of at most 2,000 Unicode scalars. Omit for an embed-only message.
     public let content: String?
@@ -128,13 +134,13 @@ public struct DiscordMessageCreate: Encodable, Sendable {
 
     /// Validates and encodes the supplied fields using Discord's JSON create format.
     public func encode(to encoder: any Encoder) throws {
-        let payload = payload
+        let payload = payload()
         try payload.validate()
         try payload.encode(to: encoder)
     }
 
-    var payload: CreateMessagePayload {
-        CreateMessagePayload(content: content, embeds: embeds, allowedMentions: allowedMentions)
+    func payload(flags: UInt64? = nil) -> CreateMessagePayload {
+        CreateMessagePayload(content: content, embeds: embeds, allowedMentions: allowedMentions, flags: flags)
     }
 }
 
@@ -142,15 +148,17 @@ struct CreateMessagePayload: Encodable, Sendable {
     private let content: String?
     private let embeds: [DiscordOutboundEmbed]?
     private let allowedMentions: DiscordMentionPolicy
+    private let flags: UInt64?
 
-    init(content: String?, embeds: [DiscordOutboundEmbed] = [], allowedMentions: Set<DiscordMentionType>) {
+    init(content: String?, embeds: [DiscordOutboundEmbed] = [], allowedMentions: Set<DiscordMentionType>, flags: UInt64? = nil) {
         self.content = content
         self.embeds = embeds.isEmpty ? nil : embeds
         self.allowedMentions = DiscordMentionPolicy(allowedMentions)
+        self.flags = flags
     }
 
     private enum CodingKeys: String, CodingKey {
-        case content, embeds
+        case content, embeds, flags
         case allowedMentions = "allowed_mentions"
     }
 

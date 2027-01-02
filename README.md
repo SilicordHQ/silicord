@@ -428,9 +428,25 @@ Commands default to manual acknowledgment. Reply immediately, defer manually, or
 set `.deferReply(visibility: .ephemeral)` or `.deferReply(visibility: .channel)`
 on a route or low-level handler set. Automatic deferral requires a reserved
 worker and must be confirmed before the handler starts. Complete a deferred
-original with `editOriginal` and nonempty text before creating follow-ups.
+original with nonempty text or at least one embed before creating follow-ups.
 Autocomplete accepts typed choices or an empty result and never defers. Edits
 cannot change visibility, and mentions are suppressed by default.
+
+Use `replyWithMessage(_:visibility:)` for an immediate reply with text, embeds,
+or both. Use `createFollowUpMessage(_:visibility:)` for a separate message after
+the original is complete. Both accept the same `DiscordMessageCreate` used by
+channel messages. To complete a deferred response with an embed, edit the
+original rather than sending a follow-up:
+
+```swift
+try await responder.deferReply(visibility: .ephemeral)
+let summary = try DiscordOutboundEmbed(title: "Build complete")
+_ = try await responder.editOriginalMessage(embeds: .value([summary]))
+```
+
+On original and follow-up edits, `.value([embed])` replaces the entire embed
+list, `.value([])` clears it, and `.omitted` leaves it unchanged. Discord still
+requires a valid resulting message. These JSON response APIs do not upload files.
 
 Discord allows 3 seconds for the initial callback and 15 minutes for the token.
 Silicord allows at most 2.25 seconds from monotonic frame receipt for the callback,

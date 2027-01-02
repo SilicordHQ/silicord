@@ -497,18 +497,22 @@ Ordinary REST remains usable.
 
 ### Responding to interactions
 
-``DiscordCommandResponder`` has immediate text replies, deferral, and original
-and follow-up message operations. Reply, defer, and follow-up creation can request
+``DiscordCommandResponder`` can reply immediately or defer. For text, embeds,
+or both, pass a ``DiscordMessageCreate`` to `replyWithMessage(_:visibility:)`
+or `createFollowUpMessage(_:visibility:)`. Reply, defer, and follow-up creation can request
 ephemeral visibility. Discord determines actual visibility; a
 ``DiscordInteractionResponseMessage`` exposes the returned flags. Edits use the
 same omitted, null, and value states as other ``DiscordMessageEdit`` operations,
-but do not change visibility or write embeds. By default, new or edited text
+but do not change visibility. Use `editOriginalMessage(_:embeds:)` or
+`editFollowUpMessage(_:with:embeds:)` to replace the embed list or clear it
+with `.value([])`. By default, new or edited text
 does not ping mentions.
 Use the response's ``DiscordInteractionResponseMessage/message`` to read embeds,
 attachments, and typed flags.
 
-Complete a deferred original by editing it with nonempty text before sending a
-follow-up. A follow-up requested while that edit is in progress is rejected.
+Complete a deferred original by editing it with nonempty text or at least one
+embed. Until Discord confirms that edit, Silicord rejects follow-up creation.
+An accepted edit completes the defer even if the response body cannot be decoded.
 Use ``DiscordAutocompleteResponder`` to return typed choices or an empty result;
 it does not expose any messaging or deferral methods. Neither responder is
 publicly constructible. The public Gateway stream remains observational.

@@ -252,7 +252,7 @@ actor InteractionResponseRuntime: CustomReflectable {
 
     func webhook(
         _ reference: InteractionResponseReference, route: InteractionRoute, body: DiscordRequestBody? = nil,
-        hasText: Bool = false, onlyIfDeferred: Bool = false
+        suppliesMessageContent: Bool = false, onlyIfDeferred: Bool = false
     ) async throws -> InteractionHTTPSuccess {
         try Task.checkCancellation()
         let key = reference.key
@@ -282,7 +282,7 @@ actor InteractionResponseRuntime: CustomReflectable {
             }
         case .original(.edit), .original(.delete):
             guard !entry.mutatingOriginal else { throw DiscordInteractionResponseError.originalMutationInFlight }
-            if route == .original(.edit), entry.original == .notCompleted, !hasText {
+            if route == .original(.edit), entry.original == .notCompleted, !suppliesMessageContent {
                 throw DiscordInteractionResponseError.deferredReplyRequiresText
             }
             entry.mutatingOriginal = true

@@ -52,7 +52,7 @@ extension DiscordRESTClient {
 
     /// Creates a channel message with text, rich embeds, or both. Does not upload files.
     public func createChannelMessage(_ message: DiscordMessageCreate, in channel: ChannelID) async throws -> DiscordMessage {
-        let payload = message.payload
+        let payload = message.payload()
         try payload.validate()
         let route = try DiscordRoute(messagesPath(channel))
         return try await decode(DiscordMessage.self, method: .post, from: route, body: .json(payload))
@@ -92,7 +92,7 @@ extension DiscordRESTClient {
         _ id: MessageID, in channel: ChannelID, with edit: DiscordMessageEdit = .init(),
         embeds: DiscordMessageEditField<[DiscordOutboundEmbed]>
     ) async throws -> DiscordMessage {
-        let payload = DiscordMessageEdit.ChannelPayload(edit: edit, embeds: embeds)
+        let payload = DiscordMessageEdit.Payload(edit: edit, embeds: embeds)
         try payload.validate()
         let route = try DiscordRoute(messagesPath(channel) + [.parameter(id.description)])
         return try await decode(DiscordMessage.self, method: .patch, from: route, body: .json(payload))

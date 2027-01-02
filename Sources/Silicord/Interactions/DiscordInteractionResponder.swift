@@ -85,11 +85,26 @@ public struct DiscordCommandResponder: Sendable {
         _ text: String, visibility: DiscordInteractionVisibility = .channel, allowedMentions: Set<DiscordMentionType> = []
     ) async throws -> DiscordInteractionResponseMessage {
         let data = try InteractionTextBody(text, visibility: visibility, allowedMentions: allowedMentions)
+        return try await sendReply(data)
+    }
+
+    /// Acknowledges the command with text, rich embeds, or both. Does not upload files.
+    ///
+    /// Mentions are disabled by default. An accepted reply stays acknowledged if decoding fails.
+    public func replyWithMessage(
+        _ message: DiscordMessageCreate, visibility: DiscordInteractionVisibility = .channel
+    ) async throws -> DiscordInteractionResponseMessage {
+        let data = message.payload(flags: visibility.flags)
+        try data.validate()
+        return try await sendReply(data)
+    }
+
+    private func sendReply(_ data: some Encodable) async throws -> DiscordInteractionResponseMessage {
         let body = try interactionJSON(InteractionCallback(type: 4, data: data))
         return try await runtime.acknowledge(reference, kind: .reply, body: body).decodedMessage()
     }
 
-    /// Acknowledges the command with a loading state. Complete it using ``editOriginal(_:)``.
+    /// Acknowledges the command with a loading state. Complete it by editing the original.
     public func deferReply(visibility: DiscordInteractionVisibility = .channel) async throws {
         let data = visibility.flags.map(InteractionDeferBody.init(flags:))
         let body = try interactionJSON(InteractionCallback(type: 5, data: data))
@@ -107,9 +122,29 @@ public struct DiscordCommandResponder: Sendable {
     ///
     /// After deferral, supply nonempty text to complete the loading message before creating follow-ups.
     public func editOriginal(_ edit: DiscordMessageEdit) async throws -> DiscordInteractionResponseMessage {
-        let hasText = if case .value(let text) = edit.content { !text.isEmpty } else { false }
+        try await sendOriginalEdit(.init(edit: edit, embeds: .omitted))
+    }
+
+    /// Edits the original response and its complete embed list without changing visibility.
+    ///
+    /// Use `.omitted` to leave embeds unchanged or `.value([])` to clear them. After deferral,
+    /// the edit must supply nonempty text or at least one embed before follow-ups can be created.
+    /// Discord determines whether the resulting message is valid.
+    public func editOriginalMessage(
+        _ edit: DiscordMessageEdit = .init(), embeds: DiscordMessageEditField<[DiscordOutboundEmbed]>
+    ) async throws -> DiscordInteractionResponseMessage {
+        do {
+            return try await sendOriginalEdit(.init(edit: edit, embeds: embeds))
+        } catch DiscordInteractionResponseError.deferredReplyRequiresText {
+            throw DiscordMessageContentError.empty
+        }
+    }
+
+    private func sendOriginalEdit(_ payload: DiscordMessageEdit.Payload) async throws -> DiscordInteractionResponseMessage {
+        try payload.validate()
         return try await runtime.webhook(
-            reference, route: .original(.edit), body: try interactionJSON(edit), hasText: hasText
+            reference, route: .original(.edit), body: try interactionJSON(payload),
+            suppliesMessageContent: payload.suppliesMessageContent
         ).decodedMessage()
     }
 
@@ -128,6 +163,18 @@ public struct DiscordCommandResponder: Sendable {
         return try await runtime.webhook(reference, route: .createFollowUp, body: body).decodedMessage()
     }
 
+    /// Sends a follow-up with text, rich embeds, or both. Does not upload files.
+    ///
+    /// A deferred original must be completed first. Silicord does not retry a POST
+    /// that may already have created the message.
+    public func createFollowUpMessage(
+        _ message: DiscordMessageCreate, visibility: DiscordInteractionVisibility = .channel
+    ) async throws -> DiscordInteractionResponseMessage {
+        let payload = message.payload(flags: visibility.flags)
+        try payload.validate()
+        return try await runtime.webhook(reference, route: .createFollowUp, body: try interactionJSON(payload)).decodedMessage()
+    }
+
     /// Retrieves a follow-up by the ID returned when Discord created it.
     public func followUp(_ id: MessageID) async throws -> DiscordInteractionResponseMessage {
         try await runtime.webhook(reference, route: .followUp(id, .get)).decodedMessage()
@@ -135,7 +182,19 @@ public struct DiscordCommandResponder: Sendable {
 
     /// Edits a follow-up without changing its visibility.
     public func editFollowUp(_ id: MessageID, with edit: DiscordMessageEdit) async throws -> DiscordInteractionResponseMessage {
-        try await runtime.webhook(reference, route: .followUp(id, .edit), body: try interactionJSON(edit)).decodedMessage()
+        try await editFollowUpMessage(id, with: edit, embeds: .omitted)
+    }
+
+    /// Edits a follow-up and its complete embed list without changing visibility.
+    ///
+    /// Use `.omitted` to leave embeds unchanged or `.value([])` to clear them.
+    /// Discord determines whether the resulting message is valid.
+    public func editFollowUpMessage(
+        _ id: MessageID, with edit: DiscordMessageEdit = .init(), embeds: DiscordMessageEditField<[DiscordOutboundEmbed]>
+    ) async throws -> DiscordInteractionResponseMessage {
+        let payload = DiscordMessageEdit.Payload(edit: edit, embeds: embeds)
+        try payload.validate()
+        return try await runtime.webhook(reference, route: .followUp(id, .edit), body: try interactionJSON(payload)).decodedMessage()
     }
 
     /// Deletes a follow-up, including an ephemeral one.
