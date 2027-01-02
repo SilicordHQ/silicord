@@ -87,6 +87,10 @@ default. Use `pinMessage`, `unpinMessage`, and `bulkDeleteMessages` for channel
 moderation. Bulk deletion requires 2 to 100 distinct recent messages in a guild
 channel. Discord remains authoritative for permissions and message validity.
 
+Use `DiscordOutboundEmbed` to build rich embeds for a low-level JSON request.
+Call `DiscordOutboundEmbed.validate(_:)` on the full array before encoding to
+check the shared limits. The typed message methods do not send embeds.
+
 Use `createReaction`, `deleteOwnReaction`, `deleteUserReaction`, and
 `deleteAllReactions` to manage reactions. Pass raw Unicode or a custom emoji's
 name and `EmojiID`; the client handles URL encoding. `reactionUsers` lists

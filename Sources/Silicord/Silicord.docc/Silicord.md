@@ -136,6 +136,14 @@ Discord validates the resulting message, so clearing its text can fail if
 nothing would remain. For uploads, embeds, components, or flags, use the
 low-level route API with your own payload.
 
+Use ``DiscordOutboundEmbed`` for the `embeds` array in a low-level JSON payload.
+Initialization checks the individual field limits. Before encoding, call
+`DiscordOutboundEmbed.validate(_:)` on the complete array to check the
+[Discord limits](https://docs.discord.com/developers/resources/message#embed-limits)
+of 10 embeds and 6,000 combined text characters. Silicord counts Unicode
+scalars without leading or trailing whitespace and does not change the text
+it encodes.
+
 `messages(in:cursor:limit:)` returns one page of newest-first messages. Pass
 the last message ID as `.before` to continue toward older messages.
 `pinnedMessages(in:before:limit:)` returns a ``DiscordPinnedMessagePage``.
@@ -579,6 +587,7 @@ and [Discord's rate limit reference](https://docs.discord.com/developers/topics/
 
 - ``DiscordMessage``
 - ``DiscordEmbed``
+- ``DiscordOutboundEmbed``
 - ``DiscordAttachment``
 - ``DiscordMessageFlags``
 - ``DiscordMessageCursor``
