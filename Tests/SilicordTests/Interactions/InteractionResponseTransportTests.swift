@@ -180,4 +180,37 @@ struct InteractionResponseTransportTests {
         expectRedacted(networkReply, markers: [responseToken, encodedToken])
         await f.runtime.shutdown()
     }
+
+    @Test func callbackAndOriginalExposeReceivedMessageResources() async throws {
+        let fixture = DiscordRESTEndpointTests.richMessage
+        let f = try InteractionResponseFixture([interactionCallbackReply(fixture), interactionReply(200, fixture)])
+        let responder = try await f.command()
+        let reply = try await responder.reply("fixture")
+        #expect(reply.flags == (UInt64(1) << 63 | 68))
+        #expect(reply.message.flags?.contains(.ephemeral) == true)
+        #expect(reply.isEphemeral == true)
+        #expect(reply.message.embeds.first?.type == "future-embed")
+        #expect(reply.message.attachments.first?.filename == "fixture.ogg")
+        #expect(try await responder.original() == reply)
+        expectRedacted(reply, markers: [DiscordRESTEndpointTests.signedURLMarker])
+        await f.runtime.shutdown()
+    }
+
+    @Test func credentialsEchoedInNestedMessageResourcesAreRejected() async throws {
+        let base = interactionMessage().dropLast()
+        let encodedToken = responseToken.utf8.map { String(format: "%%%02X", $0) }.joined()
+        let escapedToken = responseToken.utf8.map { String(format: "\\u%04X", $0) }.joined()
+        let embed = #"\#(base),"embeds":[{"fields":[{"name":"fixture","value":"\#(escapedToken)"}]}]}"#
+        let attachment = #"\#(base),"attachments":[{"id":"901","filename":"fixture.txt","size":0,"url":"https://example.test","proxy_url":"https://example.test?hm=\#(encodedToken)"}]}"#
+        let f = try InteractionResponseFixture([
+            interactionCallbackReply(embed),
+            interactionReply(200, attachment),
+            interactionReply(200, DiscordRESTEndpointTests.richMessage),
+        ])
+        let responder = try await f.command()
+        await #expect(throws: DiscordInteractionResponseError.responseDecodingFailed) { try await responder.reply("fixture") }
+        await #expect(throws: DiscordInteractionResponseError.responseDecodingFailed) { try await responder.original() }
+        #expect(try await responder.original().message.attachments.first?.filename == "fixture.ogg")
+        await f.runtime.shutdown()
+    }
 }

@@ -1,7 +1,7 @@
 /// A nested Gateway resource without a dedicated Silicord model.
 ///
-/// Checks object shape, not resource schemas, for fields such as embeds, polls, and components.
-public struct DiscordGatewayObject: Decodable, Equatable, Sendable {
+/// Checks object shape, not resource schemas, for fields such as partial message embeds, polls, and components.
+public struct DiscordGatewayObject: Decodable, Equatable, Sendable, CustomDebugStringConvertible, CustomReflectable {
     /// A nested JSON value. Integer values in the signed or unsigned 64-bit
     /// range are preserved; other numbers use Double precision.
     public enum Value: Decodable, Equatable, Sendable {
@@ -56,4 +56,9 @@ public struct DiscordGatewayObject: Decodable, Equatable, Sendable {
     public init(from decoder: any Decoder) throws {
         fields = try [String: Value](from: decoder)
     }
+
+    /// A debug description that omits server-provided fields.
+    public var debugDescription: String { "DiscordGatewayObject" }
+    /// Reflection omits server-provided fields.
+    public var customMirror: Mirror { Mirror(self, children: [:]) }
 }

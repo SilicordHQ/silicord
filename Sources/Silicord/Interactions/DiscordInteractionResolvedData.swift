@@ -142,8 +142,8 @@ public struct DiscordInteractionRole: Decodable, Equatable, Sendable {
     }
 }
 
-/// Metadata supplied for a resolved attachment. Decoding does not fetch the file.
-public struct DiscordInteractionAttachment: Decodable, Equatable, Sendable {
+/// Metadata for a received Discord attachment. Decoding does not fetch the file.
+public struct DiscordInteractionAttachment: Decodable, Equatable, Sendable, CustomDebugStringConvertible, CustomReflectable {
     /// The attachment's identifier.
     public let id: AttachmentID
     /// The filename on Discord.
@@ -156,7 +156,7 @@ public struct DiscordInteractionAttachment: Decodable, Equatable, Sendable {
     public let contentType: String?
     /// The file size in bytes.
     public let size: UInt64
-    /// The file URL as supplied by Discord.
+    /// The file URL as supplied by Discord. It may be signed or expire.
     public let url: String
     /// The media proxy URL as supplied by Discord.
     public let proxyURL: String?
@@ -174,7 +174,7 @@ public struct DiscordInteractionAttachment: Decodable, Equatable, Sendable {
     public let duration: Double?
     /// Base64-encoded audio waveform, when supplied.
     public let waveform: String?
-    /// Attachment flag bits, when supplied.
+    /// Attachment flag bits, including unknown bits, when supplied.
     public let flags: UInt64?
 
     private enum CodingKeys: String, CodingKey {
@@ -185,7 +185,21 @@ public struct DiscordInteractionAttachment: Decodable, Equatable, Sendable {
         case isEphemeral = "ephemeral"
         case duration = "duration_secs"
     }
+
+    func containsText(where matches: (String) -> Bool) -> Bool {
+        [filename, title, description, contentType, url, proxyURL, placeholder, waveform].contains {
+            $0.map(matches) ?? false
+        }
+    }
+
+    /// A debug description that omits server-provided fields, including signed URLs.
+    public var debugDescription: String { "DiscordInteractionAttachment" }
+    /// Reflection omits server-provided fields, including signed URLs.
+    public var customMirror: Mirror { Mirror(self, children: [:]) }
 }
+
+/// Attachment metadata on a received message or in resolved interaction data.
+public typealias DiscordAttachment = DiscordInteractionAttachment
 
 /// The supplied core fields of a resolved message, not a full REST message.
 public struct DiscordInteractionMessage: Decodable, Equatable, Sendable {

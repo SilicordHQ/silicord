@@ -42,8 +42,8 @@ public struct DiscordUser: Decodable, Equatable, Sendable {
     }
 }
 
-/// The core fields shared by REST messages and Gateway message dispatches.
-public struct DiscordMessage: Decodable, Equatable, Sendable {
+/// A received message from REST, the Gateway, or an interaction response.
+public struct DiscordMessage: Decodable, Equatable, Sendable, CustomDebugStringConvertible, CustomReflectable {
     /// A user or webhook presented as the message author.
     public struct Author: Equatable, Sendable {
         /// An author identifier scoped to the source of the message.
@@ -84,9 +84,15 @@ public struct DiscordMessage: Decodable, Equatable, Sendable {
     public let isTTS: Bool
     /// Whether the message mentions everyone.
     public let mentionsEveryone: Bool
+    /// The received embeds. Discord may withhold them, even when the message has embeds.
+    public let embeds: [DiscordEmbed]
+    /// The received attachment metadata. Discord may withhold it, and decoding never downloads files.
+    public let attachments: [DiscordAttachment]
+    /// Discord's message flags, when supplied.
+    public let flags: DiscordMessageFlags?
 
     private enum CodingKeys: String, CodingKey {
-        case id, author, content, timestamp, type
+        case id, author, content, timestamp, type, embeds, attachments, flags
         case channelID = "channel_id"
         case editedTimestamp = "edited_timestamp"
         case webhookID = "webhook_id"
@@ -112,6 +118,9 @@ public struct DiscordMessage: Decodable, Equatable, Sendable {
         isPinned = try fields.decode(Bool.self, forKey: .isPinned)
         isTTS = try fields.decode(Bool.self, forKey: .isTTS)
         mentionsEveryone = try fields.decode(Bool.self, forKey: .mentionsEveryone)
+        embeds = try fields.decodeIfPresent([DiscordEmbed].self, forKey: .embeds) ?? []
+        attachments = try fields.decodeIfPresent([DiscordAttachment].self, forKey: .attachments) ?? []
+        flags = try fields.decodeIfPresent(DiscordMessageFlags.self, forKey: .flags)
 
         let authorFields = try fields.nestedContainer(keyedBy: AuthorKeys.self, forKey: .author)
         let webhookID = try fields.decodeIfPresent(WebhookID.self, forKey: .webhookID)
@@ -127,6 +136,17 @@ public struct DiscordMessage: Decodable, Equatable, Sendable {
             isBot: try authorFields.decodeIfPresent(Bool.self, forKey: .isBot)
         )
     }
+
+    func containsText(where matches: (String) -> Bool) -> Bool {
+        matches(content) || matches(author.username) || (author.avatar.map(matches) ?? false)
+            || embeds.contains { $0.containsText(where: matches) }
+            || attachments.contains { $0.containsText(where: matches) }
+    }
+
+    /// A debug description that omits server-provided fields.
+    public var debugDescription: String { "DiscordMessage" }
+    /// Reflection omits server-provided fields.
+    public var customMirror: Mirror { Mirror(self, children: [:]) }
 }
 
 struct DiscordTimestamp: Decodable, Equatable, Sendable {

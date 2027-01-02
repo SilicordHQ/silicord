@@ -69,6 +69,12 @@ Use one `DiscordRESTClient` per bot token so its requests share rate-limit state
 The client supports bot identity, channel lookup, and single-message fetch,
 plain-text creation, and deletion.
 
+Received `DiscordMessage` values carry typed embeds, attachment metadata, and
+optional message flags. The same model is used for Gateway `MESSAGE_CREATE`
+and interaction responses. Unknown flag bits and embed types are preserved.
+Decoding does not download attachments. Attachment URLs may be signed; they
+are accessible explicitly but omitted from model diagnostics.
+
 `messages(in:cursor:limit:)` fetches a page of channel history, newest first.
 To continue toward older messages, pass the last message ID as a `.before`
 cursor. `pinnedMessages(in:before:limit:)` uses the current channel pins
@@ -262,8 +268,8 @@ reference fields use `DiscordGatewayField` to distinguish omitted, null, and
 supplied values. Pin updates use the same states for the last pin timestamp.
 Discord may withhold message content unless the bot has the privileged
 `.messageContent` intent; an empty value does not prove that content was
-cleared. Nested resources without dedicated types, such as embeds and
-components, are available as `DiscordGatewayObject` values.
+cleared. Partial updates retain their existing raw fields: embeds, attachments,
+and components use `DiscordGatewayObject` values, and flags use `UInt64`.
 
 Reaction events preserve the numeric reaction type and burst metadata when
 defined for the event. An emoji may have no ID (Unicode) or have a custom ID

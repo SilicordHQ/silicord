@@ -4,6 +4,19 @@ import Testing
 
 @Suite(.timeLimit(.minutes(1)))
 struct GatewayMessageEventTests {
+    @Test func messageCreateReusesTheReceivedMessageResources() throws {
+        let fixture = DiscordRESTEndpointTests.richMessage
+        guard case .messageCreate(let event) = try payload("MESSAGE_CREATE", fixture) else {
+            Issue.record("Expected a typed message creation event.")
+            return
+        }
+        let decoded = try JSONDecoder().decode(DiscordMessage.self, from: Data(fixture.utf8))
+        #expect(event.message == decoded)
+        #expect(event.message.embeds.first?.type == "future-embed")
+        #expect(event.message.attachments.first?.filename == "fixture.ogg")
+        #expect(event.message.flags?.contains(.ephemeral) == true)
+    }
+
     @Test func partialUpdatePreservesOmissionNullAndEmptyValues() throws {
         let omitted = try messageUpdate(#"{"id":"111","channel_id":"222"}"#)
         #expect(omitted.id == MessageID(rawValue: 111))
@@ -14,18 +27,21 @@ struct GatewayMessageEventTests {
         #expect(omitted.editedTimestamp == .omitted)
         #expect(omitted.referencedMessage == .omitted)
         #expect(omitted.embeds == nil)
+        #expect(omitted.attachments == nil)
+        #expect(omitted.flags == nil)
         #expect(omitted.reactions == nil)
         #expect(omitted.mentionedUserIDs == nil)
 
         let cleared = try messageUpdate("""
         {"id":"111","channel_id":"222","edited_timestamp":null,"referenced_message":null,
-         "content":"","embeds":[],"attachments":[],"components":[],"reactions":[],"mentions":[],"pinned":false}
+         "content":"","embeds":[],"attachments":[],"components":[],"reactions":[],"mentions":[],"pinned":false,"flags":0}
         """)
         #expect(cleared.editedTimestamp == .null)
         #expect(cleared.referencedMessage == .null)
         #expect(cleared.content == "")
         #expect(cleared.embeds == [])
         #expect(cleared.attachments == [])
+        #expect(cleared.flags == 0)
         #expect(cleared.components == [])
         #expect(cleared.reactions == [])
         #expect(cleared.mentionedUserIDs == [])
@@ -88,6 +104,9 @@ struct GatewayMessageEventTests {
             return
         }
         #expect(reference.id == MessageID(rawValue: 110))
+        #expect(reference.embeds.isEmpty)
+        #expect(reference.attachments.isEmpty)
+        #expect(reference.flags == nil)
         let nonce = try messageUpdate(#"{"id":"111","channel_id":"222","nonce":9007199254740993}"#)
         #expect(nonce.nonce == .integer(9_007_199_254_740_993))
     }
@@ -277,6 +296,14 @@ struct GatewayMessageEventTests {
             #expect(!String(describing: decoded).contains("fixture-private"))
             #expect(!String(reflecting: decoded).contains("fixture-private"))
         }
+    }
+
+    @Test func rawPartialAttachmentsDoNotExposeURLsInDiagnostics() throws {
+        let update = try messageUpdate("""
+            {"id":"111","channel_id":"222","attachments":[{"id":"987","url":"https://example.test?hm=fixture-private"}]}
+            """)
+        #expect(update.attachments?.first?.fields["url"] == .string("https://example.test?hm=fixture-private"))
+        expectRedacted(update.attachments, markers: ["fixture-private"])
     }
 
     @Test func mixedDispatchesStayOrderedAcrossResumeAndOverflowWithHeartbeats() async throws {

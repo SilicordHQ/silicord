@@ -358,39 +358,28 @@ struct InteractionHTTPTransport: Sendable {
         }
     }
 
-    private struct MessageBody: Decodable {
-        let message: DiscordMessage
-        let flags: UInt64?
-        private enum Key: String, CodingKey { case flags }
-
-        init(from decoder: any Decoder) throws {
-            message = try DiscordMessage(from: decoder)
-            flags = try decoder.container(keyedBy: Key.self).decodeIfPresent(UInt64.self, forKey: .flags)
-        }
-    }
-
     private struct CallbackBody: Decodable {
         struct Resource: Decodable {
             let type: Int
-            let message: MessageBody?
+            let message: DiscordMessage?
         }
         let resource: Resource?
     }
 
-    private static func message(from reply: InteractionHTTPReply, route: InteractionRoute, token: String) -> DiscordInteractionResponseMessage? {
+    private static func message(
+        from reply: InteractionHTTPReply, route: InteractionRoute, token: String
+    ) -> DiscordInteractionResponseMessage? {
         guard reply.status == 200, let data = reply.data else { return nil }
         let decoder = JSONDecoder()
-        let body: MessageBody?
+        let message: DiscordMessage?
         if route.isCallback {
             guard let resource = (try? decoder.decode(CallbackBody.self, from: data))?.resource, resource.type == 4 else { return nil }
-            body = resource.message
+            message = resource.message
         } else {
-            body = try? decoder.decode(MessageBody.self, from: data)
+            message = try? decoder.decode(DiscordMessage.self, from: data)
         }
-        guard let body, ![body.message.content, body.message.author.username, body.message.author.avatar].contains(where: {
-            $0.map { containsCredential($0, token: token) } ?? false
-        }) else { return nil }
-        return DiscordInteractionResponseMessage(message: body.message, flags: body.flags)
+        guard let message, !message.containsText(where: { containsCredential($0, token: token) }) else { return nil }
+        return DiscordInteractionResponseMessage(message: message)
     }
 
     private static func containsCredential(_ text: String, token: String) -> Bool {

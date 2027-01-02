@@ -10,12 +10,12 @@ public enum DiscordInteractionVisibility: Equatable, Sendable {
 
 /// A message returned by an interaction callback or webhook.
 public struct DiscordInteractionResponseMessage: Equatable, Sendable {
-    /// The message's core fields.
+    /// The received message, including its embeds, attachments, and typed flags.
     public let message: DiscordMessage
     /// Discord's actual message flags, including unknown bits, when supplied.
-    public let flags: UInt64?
+    public var flags: UInt64? { message.flags?.rawValue }
     /// Whether Discord made the message ephemeral. Nil means flags were omitted.
-    public var isEphemeral: Bool? { flags.map { $0 & (1 << 6) != 0 } }
+    public var isEphemeral: Bool? { message.flags?.contains(.ephemeral) }
 }
 
 /// A response failure that does not include credentials, request URLs, or server text.

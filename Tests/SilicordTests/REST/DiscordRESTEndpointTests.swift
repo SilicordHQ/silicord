@@ -18,6 +18,27 @@ import Testing
          "tts":false,"mention_everyone":false,"mentions":[],"mention_roles":[],"attachments":[],
          "embeds":[],"pinned":false,"type":902,"components":[],"flags":0}
         """
+    static let signedURLMarker = "fixture-private-signature"
+    static let richMessage = """
+        {"id":"400","channel_id":"200","author":{"id":"100","username":"fixture-bot","avatar":null},
+         "content":"","timestamp":"2026-12-27T09:00:00.125Z","edited_timestamp":null,
+         "tts":false,"mention_everyone":false,"mentions":[],"pinned":false,"type":902,
+         "flags":9223372036854775876,
+         "embeds":[{"type":"future-embed","title":"Fixture","description":"Preview","url":"https://example.test",
+           "timestamp":"2026-12-27T10:00:00.125+01:00","color":1193046,"flags":18446744073709551615,
+           "footer":{"text":"Footnote","icon_url":"https://example.test/icon?hm=\(signedURLMarker)"},
+           "image":{"url":"attachment://fixture.ogg","proxy_url":"https://example.test/image?hm=\(signedURLMarker)",
+             "width":100,"height":150,"flags":9223372036854775840},
+           "thumbnail":{"url":"https://example.test/thumb"},"video":{"proxy_url":"https://example.test/video"},
+           "audio":{"url":"https://example.test/audio","content_type":"audio/ogg"},
+           "provider":{"name":"Provider"},"author":{"name":"Author","proxy_icon_url":"https://example.test/icon"},
+           "fields":[{"name":"One","value":"First","inline":false},{"name":"Two","value":"Second"}]}],
+         "attachments":[{"id":"987","filename":"fixture.ogg","title":"Fixture audio","description":"Recording",
+           "content_type":"audio/ogg","size":9007199254740993,"height":null,
+           "url":"https://example.test/attachment?hm=\(signedURLMarker)",
+           "proxy_url":"https://example.test/proxy?hm=\(signedURLMarker)","ephemeral":true,
+           "duration_secs":2.5,"waveform":"AAEC","flags":9223372036854775808}]}
+        """
 
     @Test func identityUsesTheCurrentUserRoute() async throws {
         let client = try mock(method: .get, path: "/api/v10/users/@me", response: Self.user)
@@ -60,6 +81,51 @@ import Testing
         #expect(message.type == 902)
         #expect(message.timestamp.timeIntervalSince1970 == 1_798_362_000.125)
         #expect(message.editedTimestamp == nil)
+        #expect(message.embeds.isEmpty)
+        #expect(message.attachments.isEmpty)
+        #expect(message.flags == [])
+    }
+
+    @Test func fetchMessageDecodesReceivedEmbedsAttachmentsAndFlags() async throws {
+        let client = try mock(method: .get, path: "/api/v10/channels/200/messages/400", response: Self.richMessage)
+        let message = try await client.message(.init(rawValue: 400), in: .init(rawValue: 200))
+        let flags = try #require(message.flags)
+        #expect(flags.contains([.suppressEmbeds, .ephemeral]))
+        #expect(flags.rawValue == (UInt64(1) << 63 | 68))
+        let embed = try #require(message.embeds.first)
+        #expect(embed.type == "future-embed")
+        #expect(embed.title == "Fixture")
+        #expect(embed.timestamp == message.timestamp)
+        #expect(embed.color == 0x123456)
+        #expect(embed.flags == UInt64.max)
+        #expect(embed.footer?.text == "Footnote")
+        #expect(embed.image?.url == "attachment://fixture.ogg")
+        #expect(embed.image?.height == 150)
+        #expect(embed.image?.flags == (UInt64(1) << 63 | 32))
+        #expect(embed.thumbnail?.url == "https://example.test/thumb")
+        #expect(embed.video?.url == nil)
+        #expect(embed.video?.proxyURL == "https://example.test/video")
+        #expect(embed.audio?.contentType == "audio/ogg")
+        #expect(embed.provider?.name == "Provider")
+        #expect(embed.author?.proxyIconURL == "https://example.test/icon")
+        #expect(embed.fields?.map(\.value) == ["First", "Second"])
+        #expect(embed.fields?.map(\.isInline) == [false, nil])
+
+        let attachment: DiscordInteractionAttachment = try #require(message.attachments.first)
+        #expect(attachment.id == AttachmentID(rawValue: 987))
+        #expect(attachment.filename == "fixture.ogg")
+        #expect(attachment.size == 9_007_199_254_740_993)
+        #expect(attachment.height == nil)
+        #expect(attachment.url.hasSuffix(Self.signedURLMarker))
+        #expect(attachment.proxyURL?.hasSuffix(Self.signedURLMarker) == true)
+        #expect(attachment.isEphemeral == true)
+        #expect(attachment.duration == 2.5)
+        #expect(attachment.waveform == "AAEC")
+        #expect(attachment.flags == 1 << 63)
+        expectRedacted(message, markers: [Self.signedURLMarker])
+        expectRedacted(attachment, markers: [Self.signedURLMarker])
+        expectRedacted(embed.footer, markers: [Self.signedURLMarker])
+        expectRedacted(embed.image, markers: [Self.signedURLMarker])
     }
 
     @Test func webhookAuthorAndEditedTimestampDecodeWithoutAFullUser() async throws {
@@ -111,6 +177,9 @@ import Testing
         Self.message.replacingOccurrences(of: "\"content\":\"hello\"", with: "\"content\":null"),
         Self.message.replacingOccurrences(of: "\"400\"", with: "400"),
         Self.message.replacingOccurrences(of: "2026-12-27T09:00:00.125000+00:00", with: "invalid"),
+        Self.message.replacingOccurrences(of: #""flags":0"#, with: #""flags":-1"#),
+        Self.richMessage.replacingOccurrences(of: "2026-12-27T10:00:00.125+01:00", with: "invalid"),
+        Self.richMessage.replacingOccurrences(of: #""size":9007199254740993"#, with: #""size":-1"#),
     ])
     func malformedMessagesFailDecoding(response: String) async throws {
         let client = try mock(method: .get, path: "/api/v10/channels/200/messages/400", response: response)

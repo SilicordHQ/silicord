@@ -38,8 +38,8 @@ Discord sent JSON null, and `.value` contains the supplied value. Other fields
 use nil for omission. Empty content, empty collections, and false are supplied
 values. Content and its related resources may be empty because of Discord's
 message content restrictions. Do not treat a partial event as a full snapshot.
-Resources without dedicated models, such as embeds and components, expose
-their fields through ``DiscordGatewayObject``.
+Partial updates expose embeds, attachments, and components through
+``DiscordGatewayObject`` and keep flags as raw `UInt64` values.
 
 ``DiscordGatewayChannelPinsUpdate/lastPinTimestamp`` also distinguishes
 omission from null. Reaction add and remove expose `burst` and the original
@@ -118,6 +118,14 @@ automatically. See Discord's [Gateway Events](https://docs.discord.com/developer
 and [Gateway intents](https://docs.discord.com/developers/events/gateway#list-of-intents).
 
 ### Working with messages
+
+A received ``DiscordMessage`` contains ``DiscordEmbed`` values,
+``DiscordAttachment`` metadata, and optional ``DiscordMessageFlags``.
+REST, Gateway `MESSAGE_CREATE`, and interaction responses share this model.
+Unknown embed types and flag bits are preserved. Discord can withhold content,
+including embeds and attachments. Reading metadata does not fetch the file.
+Signed attachment URLs are available through explicit properties and omitted
+from model diagnostics.
 
 Use `createMessage(_:in:allowedMentions:)` to send plain text and
 `editMessage(_:in:with:)` to edit text or retain existing attachments. Both
@@ -483,6 +491,8 @@ ephemeral visibility. Discord determines actual visibility; a
 ``DiscordInteractionResponseMessage`` exposes the returned flags. Edits use the
 same omitted, null, and value states as other ``DiscordMessageEdit`` operations,
 but do not change visibility. By default, new or edited text does not ping mentions.
+Use the response's ``DiscordInteractionResponseMessage/message`` to read embeds,
+attachments, and typed flags.
 
 Complete a deferred original by editing it with nonempty text before sending a
 follow-up. A follow-up requested while that edit is in progress is rejected.
@@ -567,6 +577,10 @@ and [Discord's rate limit reference](https://docs.discord.com/developers/topics/
 
 ### Message operations
 
+- ``DiscordMessage``
+- ``DiscordEmbed``
+- ``DiscordAttachment``
+- ``DiscordMessageFlags``
 - ``DiscordMessageCursor``
 - ``DiscordMessageEdit``
 - ``DiscordMessageEditField``
