@@ -10,11 +10,11 @@ public enum DiscordMentionType: String, Hashable, Sendable, Encodable {
     case everyone
 }
 
-/// A plain-text message failed local validation.
+/// Message text failed local validation.
 public enum DiscordMessageContentError: Error, Equatable, Sendable {
-    /// Plain-text messages must contain content.
+    /// A create request contained neither nonempty text nor embeds.
     case empty
-    /// Plain-text messages may contain at most 2,000 Unicode scalars.
+    /// Message text may contain at most 2,000 Unicode scalars.
     case tooLong
 }
 
@@ -47,7 +47,12 @@ extension DiscordRESTClient {
     public func createMessage(
         _ content: String, in channel: ChannelID, allowedMentions: Set<DiscordMentionType> = []
     ) async throws -> DiscordMessage {
-        let payload = CreateMessagePayload(content: content, allowedMentions: allowedMentions)
+        try await createChannelMessage(.init(content: content, allowedMentions: allowedMentions), in: channel)
+    }
+
+    /// Creates a channel message with text, rich embeds, or both. Does not upload files.
+    public func createChannelMessage(_ message: DiscordMessageCreate, in channel: ChannelID) async throws -> DiscordMessage {
+        let payload = message.payload
         try payload.validate()
         let route = try DiscordRoute(messagesPath(channel))
         return try await decode(DiscordMessage.self, method: .post, from: route, body: .json(payload))
@@ -76,12 +81,21 @@ extension DiscordRESTClient {
     public func editMessage(
         _ id: MessageID, in channel: ChannelID, with edit: DiscordMessageEdit
     ) async throws -> DiscordMessage {
-        if case .value(let content) = edit.content, !content.unicodeScalars.dropFirst(2_000).isEmpty {
-            throw DiscordMessageContentError.tooLong
-        }
+        try await editChannelMessage(id, in: channel, with: edit, embeds: .omitted)
+    }
 
+    /// Edits a channel message, including its complete embed list, without uploading files.
+    ///
+    /// Use `.omitted` to leave embeds unchanged and `.value([])` to remove them.
+    /// Discord determines whether the resulting message is valid.
+    public func editChannelMessage(
+        _ id: MessageID, in channel: ChannelID, with edit: DiscordMessageEdit = .init(),
+        embeds: DiscordMessageEditField<[DiscordOutboundEmbed]>
+    ) async throws -> DiscordMessage {
+        let payload = DiscordMessageEdit.ChannelPayload(edit: edit, embeds: embeds)
+        try payload.validate()
         let route = try DiscordRoute(messagesPath(channel) + [.parameter(id.description)])
-        return try await decode(DiscordMessage.self, method: .patch, from: route, body: .json(edit))
+        return try await decode(DiscordMessage.self, method: .patch, from: route, body: .json(payload))
     }
 
     /// Deletes 2...100 distinct messages in a guild channel.

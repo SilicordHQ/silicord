@@ -8,6 +8,31 @@ import Testing
     private let message = DiscordRESTEndpointTests.message
     private let path = "/api/v10/channels/200/messages"
 
+    @Test func createChannelMessageCanSendOnlyAnEmbed() async throws {
+        let embed = try DiscordOutboundEmbed(title: "Build complete", imageURL: "https://example.org/build.png")
+        let client = try mock(.post, suffix: "", response: message) { body in
+            #expect(Set(body.keys) == ["embeds", "allowed_mentions"])
+            let embeds = body["embeds"] as? [[String: Any]]
+            #expect(embeds?.count == 1)
+            #expect(embeds?.first?["title"] as? String == "Build complete")
+            #expect(embeds?.first?["image"] as? [String: String] == ["url": "https://example.org/build.png"])
+            #expect(body["allowed_mentions"] as? [String: [String]] == ["parse": []])
+        }
+        #expect(try await client.createChannelMessage(.init(embeds: [embed]), in: channel).id == id)
+    }
+
+    @Test func createChannelMessagePreservesTextEmbedOrderAndMentionOptIn() async throws {
+        let text = "@everyone " + String(repeating: "é", count: 1_990)
+        let embeds = try [DiscordOutboundEmbed(title: "First"), DiscordOutboundEmbed(title: "Second")]
+        let client = try mock(.post, suffix: "", response: message) { body in
+            #expect(Set(body.keys) == ["content", "embeds", "allowed_mentions"])
+            #expect(body["content"] as? String == text)
+            #expect(body["embeds"] as? [[String: String]] == [["title": "First"], ["title": "Second"]])
+            #expect(body["allowed_mentions"] as? [String: [String]] == ["parse": ["roles", "users"]])
+        }
+        _ = try await client.createChannelMessage(.init(content: text, embeds: embeds, allowedMentions: [.users, .roles]), in: channel)
+    }
+
     @Test func listMessagesAndContinueFromTheOldestID() async throws {
         let older = message.replacingOccurrences(of: #""id":"400""#, with: #""id":"399""#)
         let first = try mock(.get, suffix: "?limit=100", response: "[\(message),\(older)]")
@@ -70,6 +95,85 @@ import Testing
         _ = try await retained.editMessage(
             id, in: channel, with: .init(retainedAttachments: .value([.init(rawValue: 900), .init(rawValue: 800)]))
         )
+    }
+
+    @Test func editChannelMessageSendsEmbedsAlongsideTheExistingEditFields() async throws {
+        let client = try mock(.patch, suffix: "/400", response: message) { body in
+            #expect(Set(body.keys) == ["content", "embeds", "allowed_mentions", "attachments"])
+            #expect(body["content"] is NSNull)
+            #expect(body["embeds"] as? [[String: String]] == [["title": "Replacement"]])
+            #expect(body["allowed_mentions"] as? [String: [String]] == ["parse": []])
+            #expect(body["attachments"] as? [[String: String]] == [["id": "900"]])
+        }
+        let edited = try await client.editChannelMessage(
+            id, in: channel, with: .init(content: .null, retainedAttachments: .value([.init(rawValue: 900)])),
+            embeds: .value([DiscordOutboundEmbed(title: "Replacement")])
+        )
+        #expect(edited.id == id)
+    }
+
+    @Test func editChannelMessageDistinguishesOmittedNullAndEmptyEmbeds() async throws {
+        let unchanged = try mock(.patch, suffix: "/400", response: message) { body in
+            #expect(Set(body.keys) == ["allowed_mentions"])
+            #expect(body["allowed_mentions"] as? [String: [String]] == ["parse": []])
+        }
+        _ = try await unchanged.editChannelMessage(id, in: channel, embeds: .omitted)
+
+        let null = try mock(.patch, suffix: "/400", response: message) { body in
+            #expect(Set(body.keys) == ["embeds", "allowed_mentions"])
+            #expect(body["embeds"] is NSNull)
+        }
+        _ = try await null.editChannelMessage(id, in: channel, embeds: .null)
+
+        let clear = try mock(.patch, suffix: "/400", response: message) { body in
+            #expect(Set(body.keys) == ["embeds", "allowed_mentions"])
+            #expect(body["embeds"] as? [[String: String]] == [])
+            #expect(body["allowed_mentions"] as? [String: [String]] == ["parse": []])
+        }
+        _ = try await clear.editChannelMessage(id, in: channel, embeds: .value([]))
+    }
+
+    @Test func channelMessageWritesAcceptTenEmbedsAndSixThousandTextScalars() async throws {
+        let description = String(repeating: "🧪", count: 600)
+        let embeds = try Array(repeating: DiscordOutboundEmbed(description: description), count: 10)
+        let inspectBody: @Sendable ([String: Any]) -> Void = { body in
+            let encoded = body["embeds"] as? [[String: String]]
+            #expect(encoded == Array(repeating: ["description": description], count: 10))
+        }
+        let create = try mock(.post, suffix: "", response: message, inspectBody: inspectBody)
+        let edit = try mock(.patch, suffix: "/400", response: message, inspectBody: inspectBody)
+        _ = try await create.createChannelMessage(.init(embeds: embeds), in: channel)
+        _ = try await edit.editChannelMessage(id, in: channel, embeds: .value(embeds))
+    }
+
+    @Test func invalidStructuredMessagesNeverReachTheTransport() async throws {
+        let client = try makeClient { _ in
+            Issue.record("Invalid structured message reached the transport.")
+            throw FixtureError.missingRequest
+        }
+        let short = try DiscordOutboundEmbed(title: "Build")
+        for text in [nil, ""] as [String?] {
+            await #expect(throws: DiscordMessageContentError.empty) {
+                try await client.createChannelMessage(.init(content: text), in: channel)
+            }
+        }
+        await #expect(throws: DiscordMessageContentError.tooLong) {
+            try await client.createChannelMessage(.init(content: String(repeating: "é", count: 2_001), embeds: [short]), in: channel)
+        }
+
+        let long = try DiscordOutboundEmbed(description: String(repeating: "a", count: 4_096))
+        let remainder = try DiscordOutboundEmbed(footer: .init(text: String(repeating: "a", count: 1_905)))
+        let invalid: [([DiscordOutboundEmbed], DiscordOutboundEmbed.ValidationError)] = [
+            (Array(repeating: short, count: 11), .tooManyEmbeds),
+            ([long, remainder], .totalTextTooLong),
+        ]
+        for (embeds, error) in invalid {
+            let request = DiscordMessageCreate(embeds: embeds)
+            #expect(throws: error) { try JSONEncoder().encode(request) }
+            #expect(throws: DiscordRESTError.encodingFailed) { try DiscordRequestBody.json(request) }
+            await #expect(throws: error) { try await client.createChannelMessage(request, in: channel) }
+            await #expect(throws: error) { try await client.editChannelMessage(id, in: channel, embeds: .value(embeds)) }
+        }
     }
 
     @Test func pinnedPageReusesTheExactTimestampAndRespectsHasMore() async throws {

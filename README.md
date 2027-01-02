@@ -66,8 +66,8 @@ ignores bot and webhook authors and closes the Gateway on Ctrl-C or SIGTERM.
 ## REST
 
 Use one `DiscordRESTClient` per bot token so its requests share rate-limit state.
-The client supports bot identity, channel lookup, and single-message fetch,
-plain-text creation, and deletion.
+The client supports bot identity, channel lookup, and channel message
+creation, retrieval, editing, and deletion.
 
 Received `DiscordMessage` values carry typed embeds, attachment metadata, and
 optional message flags. The same model is used for Gateway `MESSAGE_CREATE`
@@ -80,16 +80,27 @@ To continue toward older messages, pass the last message ID as a `.before`
 cursor. `pinnedMessages(in:before:limit:)` uses the current channel pins
 endpoint. Pass its `nextCursor` as `before` to continue.
 
-Use `editMessage(_:in:with:)` to update text or retain a subset of existing
-attachments. The patch distinguishes omitted fields, explicit nulls, and
-empty values. Creating and editing messages suppress mention parsing by
-default. Use `pinMessage`, `unpinMessage`, and `bulkDeleteMessages` for channel
+Use `createMessage(_:in:allowedMentions:)` for plain text, or pass a
+`DiscordMessageCreate` to `createChannelMessage(_:in:)` to send text, rich
+embeds, or both. For example, send an embed without text:
+
+```swift
+let embed = try DiscordOutboundEmbed(title: "Build complete")
+let message = try await rest.createChannelMessage(.init(embeds: [embed]), in: channelID)
+```
+
+Use `editMessage(_:in:with:)` to update text or retain existing attachments.
+Use `editChannelMessage(_:in:with:embeds:)` to also replace the entire embed
+list with `.value([embed])` or remove all embeds with `.value([])`.
+`.omitted` leaves the list unchanged; `.null` sends JSON null. Discord still
+requires a valid resulting message, so removing all embeds from an embed-only
+message can require adding text in the same edit. The typed channel methods
+enforce the shared limits of 10 embeds and 6,000 text characters before sending.
+Creating and editing messages suppress mention parsing by default.
+
+Use `pinMessage`, `unpinMessage`, and `bulkDeleteMessages` for channel
 moderation. Bulk deletion requires 2 to 100 distinct recent messages in a guild
 channel. Discord remains authoritative for permissions and message validity.
-
-Use `DiscordOutboundEmbed` to build rich embeds for a low-level JSON request.
-Call `DiscordOutboundEmbed.validate(_:)` on the full array before encoding to
-check the shared limits. The typed message methods do not send embeds.
 
 Use `createReaction`, `deleteOwnReaction`, `deleteUserReaction`, and
 `deleteAllReactions` to manage reactions. Pass raw Unicode or a custom emoji's
@@ -102,8 +113,8 @@ data up to 256 KiB and does not resize or transcode it. Discord validates the
 image and permissions. Only guild emoji mutations support role restrictions
 and audit-log reasons.
 
-For other Discord v10 operations, including edit uploads, embeds, components,
-and flags, build a `DiscordRoute` from fixed literals and parameters and mark
+For other Discord v10 operations, including uploads, components, and flags,
+build a `DiscordRoute` from fixed literals and parameters and mark
 top-level channel, guild, and webhook IDs as `.majorParameter`. Use `send` for
 raw or empty responses and `decode` for JSON. Non-successful HTTP responses
 throw `DiscordAPIError`.

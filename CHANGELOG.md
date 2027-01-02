@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Create channel messages with text, rich embeds, or both. Replace or clear embeds in channel message edits, with local validation and mention parsing disabled by default.
+
 ## v0.4.0
 
 - Fetch and edit guild snapshots, list the bot's guilds with pagination and optional counts, and leave a guild.

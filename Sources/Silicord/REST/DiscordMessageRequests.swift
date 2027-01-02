@@ -64,7 +64,7 @@ public struct DiscordMessageEdit: Encodable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case content, attachments
+        case content, embeds, attachments
         case allowedMentions = "allowed_mentions"
     }
 
@@ -74,11 +74,30 @@ public struct DiscordMessageEdit: Encodable, Sendable {
 
     /// Encodes the supplied fields using Discord's JSON edit format.
     public func encode(to encoder: any Encoder) throws {
-        var fields = encoder.container(keyedBy: CodingKeys.self)
-        try content.encode(into: &fields, forKey: .content) { $0 }
-        try allowedMentions.encode(into: &fields, forKey: .allowedMentions, transform: DiscordMentionPolicy.init)
-        try retainedAttachments.encode(into: &fields, forKey: .attachments) { ids in
-            ids.map { RetainedAttachment(id: $0) }
+        try ChannelPayload(edit: self, embeds: .omitted).encode(to: encoder)
+    }
+
+    struct ChannelPayload: Encodable {
+        let edit: DiscordMessageEdit
+        let embeds: DiscordMessageEditField<[DiscordOutboundEmbed]>
+
+        func encode(to encoder: any Encoder) throws {
+            var fields = encoder.container(keyedBy: CodingKeys.self)
+            try edit.content.encode(into: &fields, forKey: .content) { $0 }
+            try edit.allowedMentions.encode(into: &fields, forKey: .allowedMentions, transform: DiscordMentionPolicy.init)
+            try edit.retainedAttachments.encode(into: &fields, forKey: .attachments) { ids in
+                ids.map { RetainedAttachment(id: $0) }
+            }
+            try embeds.encode(into: &fields, forKey: .embeds) { $0 }
+        }
+
+        func validate() throws {
+            if case .value(let content) = edit.content {
+                try validateMessageContentLength(content)
+            }
+            if case .value(let embeds) = embeds {
+                try DiscordOutboundEmbed.validate(embeds)
+            }
         }
     }
 }
@@ -91,24 +110,63 @@ struct DiscordMentionPolicy: Encodable, Sendable {
     }
 }
 
+/// A JSON request to create a channel message with text, rich embeds, or both.
+public struct DiscordMessageCreate: Encodable, Sendable {
+    /// Optional text of at most 2,000 Unicode scalars. Omit for an embed-only message.
+    public let content: String?
+    /// Rich embeds to display, subject to Discord's per-message limits. An empty array is omitted.
+    public let embeds: [DiscordOutboundEmbed]
+    /// Mention categories Discord may parse. An empty set disables all parsing.
+    public let allowedMentions: Set<DiscordMentionType>
+
+    /// Supplies the message text and embeds. Mention parsing is disabled by default.
+    public init(content: String? = nil, embeds: [DiscordOutboundEmbed] = [], allowedMentions: Set<DiscordMentionType> = []) {
+        self.content = content
+        self.embeds = embeds
+        self.allowedMentions = allowedMentions
+    }
+
+    /// Validates and encodes the supplied fields using Discord's JSON create format.
+    public func encode(to encoder: any Encoder) throws {
+        let payload = payload
+        try payload.validate()
+        try payload.encode(to: encoder)
+    }
+
+    var payload: CreateMessagePayload {
+        CreateMessagePayload(content: content, embeds: embeds, allowedMentions: allowedMentions)
+    }
+}
+
 struct CreateMessagePayload: Encodable, Sendable {
-    let content: String
+    private let content: String?
+    private let embeds: [DiscordOutboundEmbed]?
     private let allowedMentions: DiscordMentionPolicy
 
-    init(content: String, allowedMentions: Set<DiscordMentionType>) {
+    init(content: String?, embeds: [DiscordOutboundEmbed] = [], allowedMentions: Set<DiscordMentionType>) {
         self.content = content
+        self.embeds = embeds.isEmpty ? nil : embeds
         self.allowedMentions = DiscordMentionPolicy(allowedMentions)
     }
 
     private enum CodingKeys: String, CodingKey {
-        case content
+        case content, embeds
         case allowedMentions = "allowed_mentions"
     }
 
     func validate() throws {
-        guard !content.isEmpty else { throw DiscordMessageContentError.empty }
-        guard content.unicodeScalars.dropFirst(2_000).isEmpty else { throw DiscordMessageContentError.tooLong }
+        guard content?.isEmpty == false || embeds != nil else { throw DiscordMessageContentError.empty }
+        if let content {
+            try validateMessageContentLength(content)
+        }
+        if let embeds {
+            try DiscordOutboundEmbed.validate(embeds)
+        }
     }
+}
+
+private func validateMessageContentLength(_ content: String) throws {
+    guard content.unicodeScalars.dropFirst(2_000).isEmpty else { throw DiscordMessageContentError.tooLong }
 }
 
 /// A local validation failure for a message operation.

@@ -127,22 +127,26 @@ including embeds and attachments. Reading metadata does not fetch the file.
 Signed attachment URLs are available through explicit properties and omitted
 from model diagnostics.
 
-Use `createMessage(_:in:allowedMentions:)` to send plain text and
-`editMessage(_:in:with:)` to edit text or retain existing attachments. Both
-suppress mention parsing by default. In a ``DiscordMessageEdit``, `.omitted`
-skips a key, `.null` sends JSON null, and `.value` sends the value as supplied.
-For example, `.value([])` for retained attachments removes all attachments.
-Discord validates the resulting message, so clearing its text can fail if
-nothing would remain. For uploads, embeds, components, or flags, use the
-low-level route API with your own payload.
+Use `createMessage(_:in:allowedMentions:)` to send plain text. For a message
+with rich embeds, pass a ``DiscordMessageCreate`` to `createChannelMessage(_:in:)`.
+Omit the text for an embed-only message. Use `editMessage(_:in:with:)` to edit
+text or retain existing attachments. Use `editChannelMessage(_:in:with:embeds:)`
+to also edit the message's embeds. Creating and editing messages suppress
+mention parsing by default.
 
-Use ``DiscordOutboundEmbed`` for the `embeds` array in a low-level JSON payload.
-Initialization checks the individual field limits. Before encoding, call
-`DiscordOutboundEmbed.validate(_:)` on the complete array to check the
+For `embeds` and the fields in ``DiscordMessageEdit``, `.omitted` skips the
+key, `.null` sends JSON null, and `.value` sends the supplied value. An embed
+array replaces the entire list; `.value([])` removes all embeds. Discord
+validates the resulting message, so removing its only content can fail.
+For uploads, components, or flags, use the low-level route API.
+
+``DiscordOutboundEmbed`` initialization checks the individual field limits.
+Typed channel message creation and editing check the shared
 [Discord limits](https://docs.discord.com/developers/resources/message#embed-limits)
 of 10 embeds and 6,000 combined text characters. Silicord counts Unicode
 scalars without leading or trailing whitespace and does not change the text
-it encodes.
+it encodes. If you build your own payload, use `DiscordOutboundEmbed.validate(_:)`
+to check the complete embed array before sending it.
 
 `messages(in:cursor:limit:)` returns one page of newest-first messages. Pass
 the last message ID as `.before` to continue toward older messages.
@@ -498,7 +502,8 @@ and follow-up message operations. Reply, defer, and follow-up creation can reque
 ephemeral visibility. Discord determines actual visibility; a
 ``DiscordInteractionResponseMessage`` exposes the returned flags. Edits use the
 same omitted, null, and value states as other ``DiscordMessageEdit`` operations,
-but do not change visibility. By default, new or edited text does not ping mentions.
+but do not change visibility or write embeds. By default, new or edited text
+does not ping mentions.
 Use the response's ``DiscordInteractionResponseMessage/message`` to read embeds,
 attachments, and typed flags.
 
@@ -591,6 +596,7 @@ and [Discord's rate limit reference](https://docs.discord.com/developers/topics/
 - ``DiscordAttachment``
 - ``DiscordMessageFlags``
 - ``DiscordMessageCursor``
+- ``DiscordMessageCreate``
 - ``DiscordMessageEdit``
 - ``DiscordMessageEditField``
 - ``DiscordMessageRequestError``
