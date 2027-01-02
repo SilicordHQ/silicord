@@ -119,7 +119,7 @@ and [Gateway intents](https://docs.discord.com/developers/events/gateway#list-of
 
 ### Working with messages
 
-A received ``DiscordMessage`` contains ``DiscordEmbed`` values,
+Starting in v0.5.0, a received ``DiscordMessage`` includes ``DiscordEmbed`` values,
 ``DiscordAttachment`` metadata, and optional ``DiscordMessageFlags``.
 REST, Gateway `MESSAGE_CREATE`, and interaction responses share this model.
 Unknown embed types and flag bits are preserved. Discord can withhold content,
@@ -138,15 +138,18 @@ For `embeds` and the fields in ``DiscordMessageEdit``, `.omitted` skips the
 key, `.null` sends JSON null, and `.value` sends the supplied value. An embed
 array replaces the entire list; `.value([])` removes all embeds. Discord
 validates the resulting message, so removing its only content can fail.
-For uploads, components, or flags, use the low-level route API.
+The typed message APIs do not upload files or construct components.
 
 ``DiscordOutboundEmbed`` initialization checks the individual field limits.
-Typed channel message creation and editing check the shared
+Typed channel and interaction message creation and editing check the shared
 [Discord limits](https://docs.discord.com/developers/resources/message#embed-limits)
-of 10 embeds and 6,000 combined text characters. Silicord counts Unicode
-scalars without leading or trailing whitespace and does not change the text
-it encodes. If you build your own payload, use `DiscordOutboundEmbed.validate(_:)`
-to check the complete embed array before sending it.
+of 10 embeds and 6,000 combined embed text characters. Silicord counts Unicode
+scalars for both the 2,000-scalar message text limit and the embed text limits.
+For embed text only, Silicord excludes leading and trailing whitespace
+in each field from the count but encodes the original text. If you build
+your own payload, use `DiscordOutboundEmbed.validate(_:)` to check the complete
+embed array. Passing these checks does not guarantee Discord accepts the
+encoded request; HTTP 413 (code 40005) is a separate request-size rejection.
 
 `messages(in:cursor:limit:)` returns one page of newest-first messages. Pass
 the last message ID as `.before` to continue toward older messages.

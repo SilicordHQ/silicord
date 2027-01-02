@@ -9,11 +9,12 @@ Silicord is a Swift library for Discord bots on Apple Silicon Macs. It provides 
 ## Install with SwiftPM
 
 You need Apple Silicon (arm64), macOS 26.6 or later, and an Xcode toolchain with Swift 6.4 or later. Set your package's minimum macOS version to 26.6 or later.
+The examples below target Silicord v0.5.0. See the [changelog](CHANGELOG.md#v050) for compatibility notes.
 
 In `Package.swift`, add this to the package's `dependencies`:
 
 ```swift
-.package(url: "https://github.com/SilicordHQ/silicord.git", exact: "0.4.0")
+.package(url: "https://github.com/SilicordHQ/silicord.git", exact: "0.5.0")
 ```
 
 Add the library product to your bot target's `dependencies`:
@@ -59,8 +60,8 @@ Provide `DISCORD_BOT_TOKEN` and `DISCORD_TEST_CHANNEL_ID` in the process
 environment using your secret manager or local shell configuration. Do not put
 the token in source or pass it as a command-line argument. With the bot allowed
 to read and send messages in the specified channel and the [Message Content intent](https://docs.discord.com/developers/events/gateway#message-content-intent)
-enabled for it, run `swift run silicord-ping-bot` from a checkout of the `v0.4.0`
-tag. Send `!ping` as a user in that channel for a `pong` reply. The example
+enabled for it, run `swift run silicord-ping-bot` from a matching framework
+checkout. Send `!ping` as a user in that channel for a `pong` reply. The example
 ignores bot and webhook authors and closes the Gateway on Ctrl-C or SIGTERM.
 
 ## REST
@@ -94,9 +95,16 @@ Use `editChannelMessage(_:in:with:embeds:)` to also replace the entire embed
 list with `.value([embed])` or remove all embeds with `.value([])`.
 `.omitted` leaves the list unchanged; `.null` sends JSON null. Discord still
 requires a valid resulting message, so removing all embeds from an embed-only
-message can require adding text in the same edit. The typed channel methods
-enforce the shared limits of 10 embeds and 6,000 text characters before sending.
-Creating and editing messages suppress mention parsing by default.
+message can require adding text in the same edit. Creating and editing
+messages suppress mention parsing by default.
+
+Before sending a channel message or interaction response, Silicord limits
+message text to 2,000 Unicode scalars and validates up to 10 embeds with a
+combined limit of 6,000 Unicode scalars. The embed text count excludes leading and trailing
+whitespace in each text field without changing the encoded text. Use
+`DiscordOutboundEmbed.validate(_:)` to check the array in a custom payload.
+Local validation does not predict Discord's encoded request-size limit.
+If Discord returns HTTP 413 (code 40005), reduce the encoded payload size.
 
 Use `pinMessage`, `unpinMessage`, and `bulkDeleteMessages` for channel
 moderation. Bulk deletion requires 2 to 100 distinct recent messages in a guild
@@ -553,6 +561,9 @@ described above. REST rate-limit coordination does not span processes.
 Run `swift test` from the repository root. The current tests run offline and require no credentials.
 See [release verification](Docs/ReleaseVerification.md) for offline benchmarks,
 stress workloads, sanitizer checks, and public API and DocC verification.
+The [v0.5.0 qualification](Docs/ReleaseVerification.md#v050-qualification-missions-036-and-037)
+records the added cost of decoding and buffering rich fields. The macOS 26.6
+floor was verified at build time only; runtime checks used macOS 27.3.1.
 
 For the opt-in read-only REST smoke test, set `DISCORD_BOT_TOKEN`, `DISCORD_TEST_GUILD_ID`, and `DISCORD_TEST_CHANNEL_ID` in the ignored `.env` for the dedicated test bot and guild. Use unquoted or quoted values without inline comments. Run `swift run silicord-rest-smoke --live` from the repository root. It reads only bot identity and the configured channel, verifies the channel's guild, and prints no credentials or response payloads.
 

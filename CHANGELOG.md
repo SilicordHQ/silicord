@@ -1,9 +1,15 @@
 # Changelog
 
-## Unreleased
+## v0.5.0
 
+- Use the same release-versioned `DiscordBot` User-Agent for bot REST and interaction HTTP requests.
+- Read typed embeds, attachment metadata, and optional message flags on received messages from REST, Gateway `MESSAGE_CREATE`, and interaction responses. Unknown embed types and flag bits are preserved. Reading attachment metadata does not download files.
+- Construct standalone `DiscordOutboundEmbed` values with per-field validation. Use `DiscordOutboundEmbed.validate(_:)` to check a complete outgoing array for custom payloads.
 - Create channel messages with text, rich embeds, or both. Replace or clear embeds in channel message edits, with local validation and mention parsing disabled by default.
-- Send rich interaction replies and follow-ups, complete deferred replies with embeds alone, and replace or clear embeds in original and follow-up edits.
+- Send rich interaction replies and follow-ups, complete deferred replies with embeds alone, and replace or clear embeds in original and follow-up edits. Edits preserve visibility.
+- Existing text APIs and Gateway payload cases remain available; no v0.5.0 switch migration is needed. Received message equality now includes rich fields. The API comparison found no removed declarations. Binary compatibility is not guaranteed.
+- Local validation counts Unicode scalars: up to 2,000 in message text and 6,000 across up to 10 embeds, excluding leading and trailing whitespace in each embed text field without changing the encoded text. Discord can separately reject the encoded request with HTTP 413 (code 40005), even when local text validation passes.
+- Requires Apple Silicon, macOS 26.6 or later, and Swift 6.4 or later. macOS 26.6 was checked at build time only; tests ran on macOS 27.3.1. See [release verification](Docs/ReleaseVerification.md#v050-qualification-missions-036-and-037) for measured decoding and memory costs and scoped live results.
 
 ## v0.4.0
 

@@ -5,7 +5,8 @@ Run from the repository root on Apple Silicon with the project toolchain. The of
 When preparing a release, add its `## vMAJOR.MINOR.PATCH` heading at the top of
 the release entries in `CHANGELOG.md` and set `version` in
 [`SilicordRelease.swift`](../Sources/Silicord/SilicordRelease.swift) to match,
-without the `v` prefix. REST and interaction requests share the resulting
+without the `v` prefix. Update the README's SwiftPM pin to match.
+REST and interaction requests share the resulting
 `DiscordBot` User-Agent. Run `Scripts/verify-release.sh --identity-only` for a
 quick check against the latest changelog release without building. The full
 script runs this check first.
@@ -831,3 +832,83 @@ this document and checks a fresh independent SwiftPM consumer pinned to `0.4.0`
 against the published repository. The macOS 26.6 floor is checked at build time,
 not on a 26.6 runtime. Live verification remains limited to the operations listed
 above.
+
+## v0.5.0 qualification (Missions 036 and 037)
+
+The offline and dedicated-guild live checks qualified framework candidate
+`42c135e391a680aceab30f7826dee530eb62d8ce` before preparing the v0.5.0 release
+identity. These are candidate results, not evidence of a published tag or a
+deployed site.
+
+### Offline checks and compatibility
+
+- On Apple M4 with 16 GiB RAM, macOS 27.3.1, Xcode 27.3, and Swift 6.4.4, clean
+  debug and release builds and tests passed with warnings as errors. Debug,
+  release, AddressSanitizer, and ThreadSanitizer each executed 301 tests with
+  four opt-in skips. Each sanitizer also passed four resource workloads.
+  Forty focused runs passed.
+- The API digester reported no breaking changes against v0.4.0: 2,028 existing
+  symbol identifiers retained, 163 new, none missing. A separate SwiftPM
+  consumer compiled old and new public APIs. All six ecosystem consumers
+  built against the candidate using local substitutions in scratch copies;
+  the template and community bot tests passed in both configurations.
+  This checks source compatibility, not binary ABI compatibility. v0.5.0 adds
+  no Gateway payload cases; the v0.4.0 migration still applies if upgrading
+  from an earlier release.
+- Framework and consumer binaries were arm64 with minimum deployment target
+  macOS 26.6. Builds rejected Intel and macOS 26.5. The macOS 26.6 floor was
+  verified at build time only; runtime checks used macOS 27.3.1.
+- The offline release script passed with the then-current v0.4.0 identity.
+  Candidate checks also covered credential exclusion, DocC generation with
+  warnings as errors, and README and DocC snippets. Invalid outbound
+  fixtures failed before transport. Those fixtures establish how Silicord
+  counts Unicode scalars, not how Discord counts every Unicode sequence.
+
+### Measured costs
+
+Paired offline release builds on the same M4 used identical input bytes.
+Median time per decode was measured across eight forward/reverse triplets,
+with 1,000 warmups and 15,000 timed operations per case.
+
+| Fixture | v0.4.0 (µs/op) | Candidate (µs/op) | Time change |
+| --- | ---: | ---: | ---: |
+| Plain direct | 4.493 | 5.033 | +12.0% |
+| Plain Gateway | 6.956 | 7.620 | +9.5% |
+| Rich direct | 5.866 | 15.900 | +171.1% |
+| Rich Gateway | 8.475 | 18.611 | +119.6% |
+
+The plain fixture contains empty arrays and zero flags. Separate measurements
+found +4.9% direct decode time with all three fields absent and +13.3% when
+present as empty arrays and zero flags. The rich fixture has one embed and
+one attachment, which v0.4.0 skipped. The extra roughly 10 µs reflects decoding
+more data, not the same work taking that much longer. No material increase
+was measured from the first rich decode implementation to the candidate.
+Shared workload throughput ranged from −5.1% to +0.9%. In synthetic local
+response trials, plain reply, defer, and completion medians were within 2%
+of the baseline; rich medians were 51.23, 29.67, and 52.10 µs respectively.
+These are not network or server timings.
+
+The 256-event buffer bound is unchanged, but it does not bound bytes. In
+64-cycle saturation tests with 128 expected drops per cycle, median final
+full-minus-initial RSS for a rich fixture grew from 2.13 to 4.13 MiB. For the
+plain fixture it grew from 2.11 to 2.22 MiB. Drained RSS plateaued rather
+than returning to its initial level. These finite synthetic trials do not
+establish production capacity or leak freedom.
+
+### Scoped live results
+
+The dedicated test application and guild verified text, embed-only, and
+combined channel messages, typed Gateway observations, reads, replacements,
+valid clearing, and deletion. Interaction checks confirmed the immediate
+ephemeral path, a public defer completed with an embed alone, a distinct
+follow-up ID, rich edits, and cleanup. Mention suppression was checked using
+Discord response metadata, not notification delivery. The first interaction
+window timed out without an invocation; only the second window qualified the
+interaction paths. Test-created messages and commands were confirmed absent.
+
+Discord returned HTTP 413 (code 40005, request entity too large) for one
+multibyte-heavy payload at the 6,000 aggregate embed text boundary. A smaller
+encoding at the same scalar count succeeded. The modeled payload sizes were
+12,097 and 6,183 bytes, not captured wire sizes. This was a separate
+request-size rejection from local Unicode scalar validation and does not
+establish a universal byte cap.
